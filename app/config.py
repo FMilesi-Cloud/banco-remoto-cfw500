@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     puerto_serie: str = "COM3"
     baudios: int = 19200
     paridad: Literal["N", "E", "O"] = "E"
-    bits_parada: Literal[1, 2] = 1
+    bits_parada: int = Field(1, ge=1, le=2)
     direccion: int = Field(1, ge=1, le=247)
     timeout_s: float = Field(0.3, gt=0, le=5)
     # Cada cuánto se leen las variables de funcionamiento (P0001..P0009). Cada una es un pedido Modbus.

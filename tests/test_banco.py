@@ -135,3 +135,9 @@ def test_sin_camara(cliente):
     assert cliente.get("/camara/tablero").status_code == 404
     r = cliente.get("/")
     assert r.status_code == 200 and "Aplicar parámetros" in r.text
+
+
+def test_env_example_se_carga():
+    # El .env de la PC se lee como texto: "BANCO_BITS_PARADA=1" no arrancaba (pasó con INICIAR.cmd).
+    s = Settings(_env_file=".env.example")
+    assert (s.bits_parada, s.paridad, s.puerto, s.camara_motor_usb) == (1, "E", 8200, None)
