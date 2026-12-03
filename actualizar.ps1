@@ -10,7 +10,7 @@ $Python = Join-Path $Raiz ".venv\Scripts\python.exe"
 function Paso([string]$t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Fallar([string]$t) { Write-Host "`nNO SE ACTUALIZÓ: $t" -ForegroundColor Red; exit 1 }
 # safe.directory: por si la carpeta quedó a nombre de otro usuario de Windows.
-function G { & git.exe -c "safe.directory=$($Raiz -replace '\', '/')" -C $Raiz @args }
+function G { & git.exe -c "safe.directory=$($Raiz.Replace('\', '/'))" -C $Raiz @args }
 
 if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { Fallar "no está instalado git (git-scm.com)." }
 if (-not (Test-Path (Join-Path $Raiz ".git"))) {

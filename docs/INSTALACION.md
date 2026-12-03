@@ -5,7 +5,8 @@ Paso a paso para dejar el banco funcionando en la PC (MiniPC) que está conectad
 ## 1. Programa
 
 1. Instalar Python 3.11 o más nuevo (python.org, marcando "Add python.exe to PATH").
-2. Copiar esta carpeta a la PC (clonar el repositorio o bajar el ZIP desde GitHub).
+2. Instalar Git (git-scm.com) y clonar el repositorio (es privado: la primera vez pide iniciar sesión en GitHub):
+   `git clone https://github.com/FMilesi-Cloud/banco-remoto-cfw500.git`
 3. Doble clic en `INICIAR.cmd`. La primera vez crea el entorno e instala lo necesario (unos minutos) y crea `.env`.
 4. Abrir http://localhost:8200: tiene que verse la página con "Variador conectado (SIMULADOR)".
 5. Cerrar la ventana de `INICIAR.cmd` para apagarlo y seguir con la configuración.
@@ -74,6 +75,13 @@ se cambia con `BANCO_CAMARA_ANCHO/ALTO/FPS`).
 Los CSV quedan en `grabaciones/` (`BANCO_CARPETA_GRABACIONES`) y se descargan desde la página. Cada grabación se
 corta sola a las 2 horas (`BANCO_MAX_GRABACION_S`). Formato `excel_ar` (`;` y coma decimal) o `internacional`
 (`BANCO_FORMATO_CSV`).
+
+## 6. Actualizar
+
+Doble clic en **`ACTUALIZAR.cmd`**: baja la última versión del repositorio (rama `main`), instala las dependencias
+nuevas y avisa si hay opciones nuevas en `.env.example`. No toca `.env` ni las grabaciones. Si el banco estaba
+andando, lo apaga y vuelve a abrir `INICIAR.cmd`. Si hay archivos del programa modificados en la PC, no actualiza
+(para no pisarlos).
 
 ## Pendiente
 

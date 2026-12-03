@@ -51,6 +51,7 @@ copy .env.example .env
 | [`docs/INSTALACION.md`](docs/INSTALACION.md) | Ponerlo en la PC del laboratorio: CFW500 por Modbus, cámaras, IP pública. |
 | [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md) | Qué parámetros se pueden escribir y por qué; riesgos de publicarlo sin login. |
 | [`docs/arquitectura.html`](docs/arquitectura.html) | Diagrama de las piezas (abrir en el navegador). |
+| `ACTUALIZAR.cmd` | Actualizar la PC a la última versión del repositorio (no toca `.env` ni las grabaciones). |
 | [`.env.example`](.env.example) | Todas las opciones de configuración, comentadas. |
 
 ## Estructura
@@ -66,6 +67,7 @@ app/
   static/         la página (HTML, CSS, JS, uPlot para los gráficos, logo UTN FRRA)
 tests/            tests (incluye un CFW500 falso por puerto serie)
 INICIAR.cmd       arranca todo (la primera vez instala)
+ACTUALIZAR.cmd    baja la última versión del repositorio
 ```
 
 ## Tests
