@@ -1,0 +1,10 @@
+fastapi==0.162.0
+uvicorn[standard]==0.54.0
+pydantic-settings==2.16.2
+pyserial==3.5
+# Webcam USB (BANCO_CAMARA_USB): captura y JPEG
+opencv-python-headless==5.1.0.95
+
+# Solo para desarrollo / tests
+pytest==9.1.1
+httpx==0.28.1

@@ -1,0 +1,8 @@
+# Entorno de Python, configuración local y datos de uso: nunca se suben
+.venv/
+.env
+grabaciones/
+logs/
+__pycache__/
+*.pyc
+.pytest_cache/

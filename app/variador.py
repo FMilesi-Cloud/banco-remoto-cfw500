@@ -1,0 +1,166 @@
+"""Comunicación con el CFW500: Modbus RTU por el conversor USB-RS485, o un CFW500 simulado.
+
+Las dos clases tienen la misma interfaz (leer / escribir registros crudos), así el resto de la app no sabe con
+cuál habla. Las dos son seguras entre hilos: el sondeo de las variables y los pedidos de la página comparten el
+mismo puerto serie, de a un pedido por vez.
+"""
+
+from __future__ import annotations
+
+import random
+import threading
+import time
+
+import serial
+
+from .parametros import POR_NUMERO
+
+EXCEPCIONES = {
+    1: "función no soportada",
+    2: "el parámetro no existe",
+    3: "valor fuera de rango o no se puede cambiar ahora (¿motor girando? ¿falta la contraseña en P0000?)",
+    4: "falla interna del variador",
+}
+
+
+class ErrorVariador(Exception):
+    """El variador contestó que no (parámetro inexistente, valor fuera de rango...)."""
+
+
+class SinComunicacion(ErrorVariador):
+    """No hay diálogo con el variador: puerto, cable, configuración serie o ruido."""
+
+
+def crc16(datos: bytes) -> int:
+    crc = 0xFFFF
+    for b in datos:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ 0xA001 if crc & 1 else crc >> 1
+    return crc
+
+
+def con_crc(trama: bytes) -> bytes:
+    return trama + crc16(trama).to_bytes(2, "little")
+
+
+class VariadorModbus:
+    """Cliente Modbus RTU mínimo: función 03 (leer un registro) y 06 (escribir un registro)."""
+
+    def __init__(self, puerto: str, baudios: int, paridad: str, bits_parada: int, direccion: int,
+                 timeout_s: float, abrir_puerto=serial.Serial) -> None:
+        self.direccion = direccion
+        self._abrir_puerto = lambda: abrir_puerto(puerto, baudios, bytesize=8, parity=paridad,
+                                                  stopbits=bits_parada, timeout=timeout_s)
+        self._ser = None
+        self._lock = threading.Lock()
+
+    def leer(self, registro: int) -> int:
+        r = self._pedir(bytes([3]) + registro.to_bytes(2, "big") + (1).to_bytes(2, "big"), 7)
+        if r[2] != 2:
+            raise SinComunicacion("respuesta de largo inesperado")
+        return int.from_bytes(r[3:5], "big")
+
+    def escribir(self, registro: int, crudo: int) -> None:
+        pdu = bytes([6]) + registro.to_bytes(2, "big") + (crudo & 0xFFFF).to_bytes(2, "big")
+        if self._pedir(pdu, 8)[1:6] != pdu:
+            raise SinComunicacion("el variador respondió otra cosa")
+
+    def _pedir(self, pdu: bytes, largo: int) -> bytes:
+        trama = con_crc(bytes([self.direccion]) + pdu)
+        with self._lock:
+            try:
+                if self._ser is None:
+                    self._ser = self._abrir_puerto()
+                self._ser.reset_input_buffer()
+                self._ser.write(trama)
+                r = self._ser.read(largo)
+            except (serial.SerialException, OSError) as e:
+                self.cerrar_sin_lock()
+                raise SinComunicacion(f"puerto serie no disponible: {e}") from e
+        # Respuesta de excepción: dirección, función + 0x80, código, CRC (5 bytes).
+        if len(r) >= 5 and r[1] == pdu[0] | 0x80 and crc16(r[:5]) == 0:
+            raise ErrorVariador(EXCEPCIONES.get(r[2], f"excepción Modbus {r[2]}"))
+        if len(r) != largo:
+            raise SinComunicacion("el variador no responde (¿cable, dirección P0308, velocidad P0310, P0312=2?)")
+        if crc16(r) != 0 or r[0] != self.direccion or r[1] != pdu[0]:
+            raise SinComunicacion("respuesta corrupta (ruido o configuración serie distinta)")
+        return r
+
+    def cerrar_sin_lock(self) -> None:
+        if self._ser is not None:
+            try:
+                self._ser.close()
+            except Exception:
+                pass
+            self._ser = None
+
+
+class VariadorSimulado:
+    """CFW500 de mentira para probar la página sin hardware.
+
+    Guarda los parámetros escribibles y calcula las lecturas: el motor sigue la referencia (el potenciómetro del
+    tablero digital) con las rampas de P0100/P0101, entre P0133 y P0134. Rechaza escribir lecturas y números que
+    no conoce, como el variador real.
+    """
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        # Lo que el variador guarda (configuración); el resto son lecturas que se calculan.
+        self.regs = {par.p: par.a_crudo(par.defecto) for par in POR_NUMERO.values()
+                     if not par.grafico and par.p not in (6, 12, 13, 48, 49)}
+        self.referencia = 0.0  # 0..1, la fija el potenciómetro del tablero
+        self.rpm = 0.0
+        self.acel = 0.0
+        self._t = time.monotonic()
+
+    def _v(self, p: int) -> float:
+        return POR_NUMERO[p].a_valor(self.regs[p])
+
+    def _avanzar(self) -> None:
+        ahora = time.monotonic()
+        dt, self._t = ahora - self._t, ahora
+        maxima, minima = self._v(134), self._v(133)
+        objetivo = 0.0 if self.referencia <= 0 else min(maxima, max(minima, self.referencia * maxima))
+        rampa = self._v(100) if objetivo > self.rpm else self._v(101)
+        paso = maxima / max(rampa, 0.1) * dt
+        nuevo = min(objetivo, self.rpm + paso) if objetivo > self.rpm else max(objetivo, self.rpm - paso)
+        self.acel = (nuevo - self.rpm) / dt if dt > 0 else 0.0
+        self.rpm = nuevo
+
+    def _lectura(self, p: int) -> float:
+        girando = self.rpm > 0.5
+        frec = self.rpm / self._v(402) * self._v(403)
+        ref = 0.0 if self.referencia <= 0 else min(self._v(134), max(self._v(133), self.referencia * self._v(134)))
+        torque = (30 + self.acel / max(self._v(134), 1) * 60) if girando else 0.0
+        valores = {
+            1: ref,
+            2: max(self.rpm + random.gauss(0, 2), 0) if girando else 0,
+            3: self._v(401) * (0.45 + max(self.acel, 0) / max(self._v(134), 1) * 1.5) if girando else 0,
+            4: 537 + random.gauss(0, 1),
+            5: frec,
+            6: 1 if girando or ref > 0 else 0,
+            7: self._v(400) * min(frec / self._v(403), 1) if girando else 0,
+            9: torque,
+            12: 0, 48: 0, 49: 0,
+            13: 1 if girando else 0,  # DO1 como "motor girando"; los testigos del tablero muestran las salidas
+        }
+        return valores[p]
+
+    def leer(self, registro: int) -> int:
+        with self._lock:
+            self._avanzar()
+            if registro in self.regs:
+                return self.regs[registro]
+            if registro not in POR_NUMERO:
+                raise ErrorVariador(EXCEPCIONES[2])
+            return POR_NUMERO[registro].a_crudo(self._lectura(registro))
+
+    def escribir(self, registro: int, crudo: int) -> None:
+        with self._lock:
+            self._avanzar()
+            if registro not in POR_NUMERO:
+                raise ErrorVariador(EXCEPCIONES[2])
+            if not POR_NUMERO[registro].escribir:
+                raise ErrorVariador(EXCEPCIONES[3])
+            self.regs[registro] = crudo & 0xFFFF

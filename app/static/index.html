@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Laboratorio remoto · UTN FRRA</title>
+  <link rel="stylesheet" href="vendor/uPlot.min.css">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="franja">
+    <span>Universidad Tecnológica Nacional · Facultad Regional Rafaela</span>
+    <span>Laboratorio remoto</span>
+  </div>
+  <header class="encabezado">
+    <div class="marca">
+      <img id="logo" src="img/logo-utn-frra.png" alt="UTN Facultad Regional Rafaela" height="56">
+      <div id="logo-texto" class="logo-texto" hidden><strong>UTN</strong><span>Regional Rafaela</span></div>
+    </div>
+    <div class="titulo">
+      <h1>Banco de motores · Variador WEG CFW500</h1>
+      <p>Práctica remota de programación de variadores de velocidad</p>
+    </div>
+    <div class="estados">
+      <span id="enlace" class="pill" role="status">Conectando…</span>
+      <span id="estado-variador" class="pill" hidden></span>
+    </div>
+  </header>
+
+  <main class="contenido">
+    <section class="bloque" aria-labelledby="t-vivo">
+      <h2 id="t-vivo" class="titulo-bloque">Variables del variador en vivo
+        <span class="sutil">· tocá una para mostrar u ocultar su gráfico</span></h2>
+      <div id="valores" class="valores"></div>
+    </section>
+
+    <section class="bloque" aria-labelledby="t-vista">
+      <h2 id="t-vista" class="titulo-bloque">Vista del banco</h2>
+      <div class="fila-vista">
+        <article class="panel">
+          <div class="panel-cab"><h3>Cámara · Motor</h3></div>
+          <div class="panel-cuerpo video">
+            <img id="camara-motor" alt="Imagen en vivo del motor" hidden>
+            <div id="sin-camara-motor" class="vacio sutil">Cámara del motor no configurada</div>
+          </div>
+        </article>
+        <article class="panel">
+          <div class="panel-cab"><h3>Cámara · Tablero</h3></div>
+          <div class="panel-cuerpo video">
+            <img id="camara-tablero" alt="Imagen en vivo del tablero" hidden>
+            <div id="sin-camara-tablero" class="vacio sutil">Cámara del tablero no configurada</div>
+          </div>
+        </article>
+        <article class="panel">
+          <div class="panel-cab">
+            <h3>Tablero digital</h3>
+            <span id="tablero-modo" class="pill pill-warn" title="Llaves y potenciómetro no mueven nada físico">Simulado</span>
+          </div>
+          <div class="panel-cuerpo video oscuro">
+            <div id="tablero" class="tablero"></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section class="bloque fila-trabajo">
+      <article class="panel parametros" aria-labelledby="t-param">
+        <div class="panel-cab">
+          <h3 id="t-param"><span aria-hidden="true">⚙</span> Parámetros del variador</h3>
+          <span id="param-enlace" class="insignia">Conectando…</span>
+          <span id="param-modo" class="sutil"></span>
+          <span class="espacio"></span>
+          <button id="btn-leer" type="button" class="chico">Leer del variador</button>
+        </div>
+        <div class="panel-cuerpo desplazable">
+          <form id="form-param" novalidate>
+            <table class="tabla-param">
+              <thead><tr><th>Parámetro</th><th>Descripción</th><th>Valor</th></tr></thead>
+              <tbody id="tabla-param"></tbody>
+            </table>
+            <button id="btn-aplicar" type="submit" class="aplicar">Aplicar parámetros</button>
+          </form>
+          <p id="msg-param" class="sutil" role="status"></p>
+          <details>
+            <summary>Otras lecturas del variador</summary>
+            <table class="tabla-param"><tbody id="tabla-lecturas"></tbody></table>
+            <form id="form-otro" class="en-linea">
+              <label class="sutil" for="otro">Leer otro parámetro: P</label>
+              <input id="otro" type="number" min="0" max="1999" required inputmode="numeric" placeholder="0000">
+              <button type="submit" class="chico">Leer</button>
+            </form>
+          </details>
+        </div>
+      </article>
+
+      <article class="panel" aria-labelledby="t-datos">
+        <div class="panel-cab">
+          <h3 id="t-datos">Gráficos y registro de datos</h3>
+          <span class="espacio"></span>
+          <button id="btn-pausa" type="button" class="chico">Pausar</button>
+          <label class="sutil">Ventana
+            <select id="ventana">
+              <option value="10">10 s</option>
+              <option value="30" selected>30 s</option>
+              <option value="60">1 min</option>
+              <option value="300">5 min</option>
+            </select>
+          </label>
+          <button id="btn-grabar" type="button" class="chico grabar">● Grabar CSV</button>
+        </div>
+        <div class="panel-cuerpo desplazable">
+          <p id="info-grabacion" class="sutil" role="status"></p>
+          <div id="graficos" class="graficos"></div>
+          <h4>Grabaciones para descargar <button id="btn-refrescar" type="button" class="chico">Actualizar</button></h4>
+          <ul id="lista-grabaciones" class="lista"><li class="sutil">Sin grabaciones todavía.</li></ul>
+        </div>
+      </article>
+    </section>
+  </main>
+
+  <footer class="pie">
+    UTN · Facultad Regional Rafaela — Laboratorio remoto
+  </footer>
+
+  <script src="vendor/uPlot.iife.min.js"></script>
+  <script src="tablero.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

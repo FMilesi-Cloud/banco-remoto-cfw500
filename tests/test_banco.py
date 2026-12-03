@@ -1,0 +1,137 @@
+import time
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import crear_app
+from app.parametros import POR_NUMERO
+from app.variador import ErrorVariador, SinComunicacion, VariadorModbus, con_crc, crc16
+
+
+class CFW500Falso:
+    """Puerto serie de mentira que contesta Modbus RTU como el variador (funciones 03 y 06)."""
+
+    def __init__(self, regs: dict[int, int], mudo: bool = False) -> None:
+        self.regs, self.mudo, self.resp, self.tramas = dict(regs), mudo, b"", []
+
+    def reset_input_buffer(self):
+        self.resp = b""
+
+    def write(self, trama: bytes):
+        assert crc16(trama) == 0, "la trama tiene que salir con CRC válido"
+        self.tramas.append(trama)
+        dire, fn = trama[0], trama[1]
+        reg, val = int.from_bytes(trama[2:4], "big"), int.from_bytes(trama[4:6], "big")
+        if self.mudo or dire != 1:
+            return
+        if reg not in self.regs:
+            self.resp = con_crc(bytes([dire, fn | 0x80, 2]))
+        elif fn == 3:
+            self.resp = con_crc(bytes([dire, 3, 2]) + self.regs[reg].to_bytes(2, "big"))
+        elif fn == 6:
+            self.regs[reg] = val
+            self.resp = con_crc(trama[:6])
+
+    def read(self, n: int) -> bytes:
+        r, self.resp = self.resp[:n], self.resp[n:]
+        return r
+
+    def close(self):
+        pass
+
+
+def modbus(falso: CFW500Falso) -> VariadorModbus:
+    return VariadorModbus("COM9", 19200, "E", 1, 1, 0.1, abrir_puerto=lambda *a, **k: falso)
+
+
+def test_crc_modbus():
+    # Ejemplo clásico: leer 10 registros desde el 0 en el esclavo 1 -> CRC C5 CD.
+    assert con_crc(bytes.fromhex("01030000000A")) == bytes.fromhex("01030000000AC5CD")
+
+
+def test_modbus_lee_y_escribe():
+    falso = CFW500Falso({2: 1450, 100: 50, 9: 0xFFF6})
+    v = modbus(falso)
+    assert v.leer(2) == 1450
+    assert falso.tramas[-1][:6] == bytes.fromhex("010300020001")
+    v.escribir(100, 25)
+    assert falso.regs[100] == 25
+    assert POR_NUMERO[9].a_valor(v.leer(9)) == -1.0  # torque con signo, 1 decimal
+
+
+def test_modbus_errores():
+    with pytest.raises(ErrorVariador, match="no existe") as e:
+        modbus(CFW500Falso({})).leer(777)
+    assert not isinstance(e.value, SinComunicacion)
+    with pytest.raises(SinComunicacion, match="no responde"):
+        modbus(CFW500Falso({2: 0}, mudo=True)).leer(2)
+
+
+@pytest.fixture
+def cliente(tmp_path):
+    s = Settings(_env_file=None, fuente="simulador", carpeta_grabaciones=tmp_path, periodo_lectura_s=0.05)
+    with TestClient(crear_app(s)) as c:
+        yield c
+
+
+def test_parametros(cliente):
+    todos = cliente.get("/api/parametros").json()
+    assert {p["codigo"] for p in todos} >= {"P0002", "P0100", "P0403"}
+    assert next(p for p in todos if p["p"] == 6)["texto"] == "Listo"
+
+    r = cliente.post("/api/parametros/100", json={"valor": 2.5})
+    assert r.status_code == 200 and r.json()["valor"] == 2.5
+    assert cliente.get("/api/parametros/100").json()["crudo"] == 25
+
+    assert cliente.post("/api/parametros/2", json={"valor": 10}).status_code == 403  # lectura
+    assert cliente.post("/api/parametros/1999", json={"valor": 1}).status_code == 403  # fuera de la lista
+    assert cliente.post("/api/parametros/100", json={"valor": 5000}).status_code == 422  # fuera de rango
+    assert cliente.post("/api/parametros/100", json={"valor": 0.1}).status_code == 422  # rampa demasiado corta
+    assert cliente.post("/api/parametros/134", json={"valor": 1800}).status_code == 422  # sobrevelocidad
+    for p in (202, 400, 401, 402, 403):  # datos del motor y tipo de control: solo lectura (protección térmica)
+        assert cliente.post(f"/api/parametros/{p}", json={"valor": 1}).status_code == 403
+    assert cliente.get("/api/parametros/401").json()["valor"] == 1.6
+    assert cliente.get("/api/parametros/1999").status_code == 409  # el variador dice que no existe
+    otro = {"Origin": "https://otro-sitio.com"}
+    assert cliente.post("/api/parametros/100", json={"valor": 3}, headers=otro).status_code == 403
+
+
+def test_tablero_mueve_el_simulador_y_se_graba_el_csv(cliente):
+    assert cliente.post("/api/parametros/100", json={"valor": 1}).status_code == 200
+    assert cliente.post("/api/grabacion/iniciar").status_code == 200
+    cliente.post("/api/tablero", json={"elemento": "potenciometro", "indice": 0, "valor": 100})
+    time.sleep(1.2)
+    rpm = POR_NUMERO[2].a_valor(cliente.app.state.variador.leer(2))
+    assert rpm > 1400
+    nombre = cliente.post("/api/grabacion/detener").json()["nombre"]
+    lista = cliente.get("/api/grabaciones").json()
+    assert lista[0]["nombre"] == nombre
+    csv = cliente.get(f"/api/grabaciones/{nombre}").content.decode("utf-8-sig").splitlines()
+    assert csv[0].startswith("fecha_hora;P0001_referencia_rpm;P0002_velocidad_rpm")
+    assert len(csv) > 3
+    assert cliente.get("/api/grabaciones/..%2F..%2Fsecreto.csv").status_code == 404
+    # Los testigos son luces: no se pueden "apretar".
+    assert cliente.post("/api/tablero", json={"elemento": "botones", "indice": 0, "valor": True}).status_code == 422
+
+
+def test_websocket_manda_variables(cliente):
+    with cliente.websocket_connect("/ws") as ws:
+        primeros = [ws.receive_json() for _ in range(3)]
+        assert [m["tipo"] for m in primeros] == ["estado", "encabezado", "historial"]
+        assert "salidas" in primeros[0]  # P0013: los testigos del tablero
+        for _ in range(20):
+            m = ws.receive_json()
+            if m["tipo"] == "muestra":
+                assert len(m["v"]) == 7
+                break
+        else:
+            pytest.fail("no llegaron muestras")
+
+
+def test_sin_camara(cliente):
+    assert cliente.get("/api/info").json()["camaras"] == []
+    assert cliente.get("/camara/motor").status_code == 404
+    assert cliente.get("/camara/tablero").status_code == 404
+    r = cliente.get("/")
+    assert r.status_code == 200 and "Aplicar parámetros" in r.text
