@@ -288,10 +288,16 @@ async function leerTodo() {
     const r = await fetch("api/parametros");
     const datos = await r.json();
     if (!r.ok) { mensaje(`No se pudo leer: ${datos.detail || r.status}`, true); return; }
-    $("tabla-param").replaceChildren(...datos.filter((p) => p.escribir).map(filaEscribible));
+    const escribibles = datos.filter((p) => p.escribir);
+    $("tabla-param").replaceChildren(...escribibles.map((p) => p.error ? filaLectura(p) : filaEscribible(p)));
     $("tabla-lecturas").replaceChildren(...datos.filter((p) => !p.escribir).map(filaLectura));
-    $("btn-aplicar").hidden = false;  // recién con valores leídos se puede aplicar: si no, se escribiría a ciegas
-    mensaje(`Valores leídos del variador a las ${new Date().toLocaleTimeString("es-AR")}.`);
+    $("btn-aplicar").hidden = !escribibles.some((p) => !p.error);
+    const leidos = datos.filter((p) => !p.error).length;
+    if (leidos < datos.length) {
+      mensaje(`Se leyeron ${leidos} de ${datos.length} parámetros. El detalle de cada error figura en su fila.`, true);
+    } else {
+      mensaje(`Valores leídos del variador a las ${new Date().toLocaleTimeString("es-AR")}.`);
+    }
   } catch {
     mensaje("Sin conexión con el servidor.", true);
   } finally {

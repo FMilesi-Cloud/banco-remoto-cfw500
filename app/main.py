@@ -234,13 +234,23 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/parametros")
     def leer_todos():
         resultado = []
+        primer_error_serie = None
+        hubo_respuesta = False
         for par in CATALOGO:
             try:
-                resultado.append(describir(par, par.p, variador.leer(par.p)))
+                crudo = variador.leer(par.p)
             except SinComunicacion as e:
-                raise HTTPException(503, str(e)) from e
-            except ErrorVariador as e:
+                if primer_error_serie is None:
+                    primer_error_serie = e
                 resultado.append(describir(par, par.p, error=str(e)))
+            except ErrorVariador as e:
+                hubo_respuesta = True
+                resultado.append(describir(par, par.p, error=str(e)))
+            else:
+                hubo_respuesta = True
+                resultado.append(describir(par, par.p, crudo))
+        if not hubo_respuesta and primer_error_serie is not None:
+            raise HTTPException(503, str(primer_error_serie)) from primer_error_serie
         return resultado
 
     @app.get("/api/parametros/{p}")

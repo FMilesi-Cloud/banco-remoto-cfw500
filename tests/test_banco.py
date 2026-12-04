@@ -106,6 +106,33 @@ def test_botones_mandan_lo_mismo_que_los_scripts_del_laboratorio(tmp_path, monke
         assert con_crc(bytes.fromhex("010300170001")) in falso.tramas
 
 
+def test_leer_catalogo_con_respuestas_parciales(tmp_path, monkeypatch):
+    class RegistroMudo(CFW500Falso):
+        def write(self, trama):
+            super().write(trama)
+            if trama[1] == 3 and int.from_bytes(trama[2:4], "big") == 1:
+                self.resp = b""
+
+    falso = RegistroMudo({1: 0, 6: 1, 100: 50})
+    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=lambda *a, **k: falso))
+    s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", carpeta_grabaciones=tmp_path)
+    with TestClient(crear_app(s)) as c:
+        assert c.get("/api/parametros/6").json()["valor"] == 1
+        respuesta = c.get("/api/parametros")
+        assert respuesta.status_code == 200
+        parametros = {par["p"]: par for par in respuesta.json()}
+        assert parametros[1]["valor"] is None
+        assert "no responde en COM7" in parametros[1]["error"]
+        assert parametros[2]["error"] == "el parámetro no existe"
+        assert parametros[6]["valor"] == 1
+        assert parametros[100]["valor"] == 5
+
+        falso.mudo = True
+        respuesta = c.get("/api/parametros")
+        assert respuesta.status_code == 503
+        assert "no responde en COM7" in respuesta.json()["detail"]
+
+
 def test_tablero_manda_el_variador_por_modbus(tmp_path, monkeypatch):
     falso = CFW500Falso({682: 0, 683: 0})
     monkeypatch.setattr("app.main.VariadorModbus", lambda *a, **k: modbus(falso))
