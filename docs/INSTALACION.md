@@ -56,8 +56,16 @@ y volver a abrir `INICIAR.cmd`.
 7. Confirmar en el tablero real qué salida digital enciende cada testigo (la página supone testigo 1 = DO1,
    testigo 2 = DO2, testigo 3 = DO3).
 
-Las variables se leen unas 4 veces por segundo a 19200 baudios (`BANCO_PERIODO_LECTURA_S=0.25`; cada variable es un
-pedido Modbus).
+Las variables se leen unas 3 a 4 veces por segundo a 19200 baudios (`BANCO_PERIODO_LECTURA_S=0.25`; cada variable
+es un pedido Modbus y son 11, más la palabra de control y la referencia). Si el variador no tiene alguna (por
+ejemplo P0011 o P0037 en otro firmware), su tile muestra "—" y su columna del CSV queda vacía.
+
+**¿Hace falta la placa Arduino (`lab-telemetria`)?** Esa placa lee velocidad y corriente de las salidas analógicas
+del CFW500, que son los mismos valores que el banco lee por Modbus (P0002, P0003), y además el banco tiene potencia,
+cos φ, temperatura y sobrecarga. Para decidir: con el banco real, grabar un CSV en cada app a la vez y comparar
+velocidad y corriente. Si coinciden (y la lectura de 3-4 por segundo alcanza), la placa sobra. Solo hace falta si
+se quiere algo que el variador no mide: un sensor propio (tacómetro, pinza, temperatura del motor, torquímetro) o
+muestras más rápidas.
 
 ## 3. Cámaras
 

@@ -64,6 +64,16 @@ def test_modbus_errores():
     with pytest.raises(ErrorVariador, match="no existe") as e:
         modbus(CFW500Falso({})).leer(777)
     assert not isinstance(e.value, SinComunicacion)
+    # La excepción (5 bytes) no espera el timeout de una respuesta normal (7 bytes).
+    class Contador(CFW500Falso):
+        pedidos = []
+        def read(self, n):
+            self.pedidos.append(n)
+            return super().read(n)
+    c = Contador({})
+    with pytest.raises(ErrorVariador):
+        modbus(c).leer(30)
+    assert c.pedidos == [5]
     with pytest.raises(SinComunicacion, match="no responde"):
         modbus(CFW500Falso({2: 0}, mudo=True)).leer(2)
 
@@ -171,7 +181,8 @@ def test_websocket_manda_variables(cliente):
         for _ in range(20):
             m = ws.receive_json()
             if m["tipo"] == "muestra":
-                assert len(m["v"]) == 7
+                assert len(m["v"]) == 11  # 7 de funcionamiento + potencia, cos φ, temperatura IGBT, sobrecarga
+                assert m["v"][7] is not None
                 break
         else:
             pytest.fail("no llegaron muestras")

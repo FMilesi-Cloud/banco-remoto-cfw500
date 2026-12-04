@@ -70,6 +70,12 @@ CATALOGO: list[Parametro] = [
     Parametro(5, "Frecuencia del motor", "Hz", dec=1, grafico=True, campo="frecuencia"),
     Parametro(7, "Tensión de salida", "V", grafico=True, campo="tension"),
     Parametro(9, "Torque del motor", "%", dec=1, con_signo=True, grafico=True, campo="torque"),
+    # Telemetría que hoy mide la placa Arduino (lab-telemetria) desde las salidas analógicas, y más: el variador ya
+    # la calcula. Si alguna no existe en el firmware del equipo, su columna queda vacía (no corta la lectura).
+    Parametro(10, "Potencia de salida", "kW", dec=1, grafico=True, campo="potencia"),
+    Parametro(11, "Factor de potencia (cos φ)", dec=2, grafico=True, campo="cos_phi"),
+    Parametro(30, "Temperatura de los IGBT", "°C", dec=1, grafico=True, campo="temp_igbt"),
+    Parametro(37, "Sobrecarga del motor", "%", grafico=True, campo="sobrecarga"),
     # --- Otras lecturas ---
     Parametro(6, "Estado del variador", opciones=ESTADOS),
     Parametro(12, "Estado de las entradas digitales (DI1 = bit 0)"),

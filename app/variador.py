@@ -74,7 +74,11 @@ class VariadorModbus:
                     self._ser = self._abrir_puerto()
                 self._ser.reset_input_buffer()
                 self._ser.write(trama)
-                r = self._ser.read(largo)
+                # Primero 5 bytes: si es una excepción (parámetro que no existe) ya está completa y no se espera el
+                # timeout entero por los bytes que nunca llegan; si no, se lee el resto.
+                r = self._ser.read(5)
+                if len(r) == 5 and not r[1] & 0x80:
+                    r += self._ser.read(largo - 5)
             except (serial.SerialException, OSError) as e:
                 self.cerrar_sin_lock()
                 raise SinComunicacion(f"puerto serie no disponible: {e}") from e
@@ -138,15 +142,21 @@ class VariadorSimulado:
         frec = self.rpm / self._v(402) * self._v(403)
         ref = 0.0 if self.referencia <= 0 else min(self._v(134), max(self._v(133), self.referencia * self._v(134)))
         torque = (30 + self.acel / max(self._v(134), 1) * 60) if girando else 0.0
+        corriente = self._v(401) * (0.45 + max(self.acel, 0) / max(self._v(134), 1) * 1.5) if girando else 0
+        tension = self._v(400) * min(frec / self._v(403), 1) if girando else 0
         valores = {
             1: ref,
             2: max(self.rpm + random.gauss(0, 2), 0) if girando else 0,
-            3: self._v(401) * (0.45 + max(self.acel, 0) / max(self._v(134), 1) * 1.5) if girando else 0,
+            3: corriente,
             4: 537 + random.gauss(0, 1),
             5: frec,
             6: 1 if girando or ref > 0 else 0,
-            7: self._v(400) * min(frec / self._v(403), 1) if girando else 0,
+            7: tension,
             9: torque,
+            10: 3 ** 0.5 * tension * corriente * 0.8 / 1000,
+            11: 0.8 if girando else 0,
+            30: 35 + corriente * 4,
+            37: 0,
             12: 0, 48: 0, 49: 0,
             13: 1 if girando else 0,  # DO1 como "motor girando"; los testigos del tablero muestran las salidas
         }

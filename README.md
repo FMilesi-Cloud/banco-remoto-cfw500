@@ -7,7 +7,8 @@ navegador (PC o celular), sin instalar nada y sin acceso a la computadora del la
 todo:
 
 - **Variables del variador en vivo:** las que mide el propio CFW500 (P0001 referencia, P0002 velocidad, P0003
-  corriente, P0004 bus CC, P0005 frecuencia, P0007 tensión de salida, P0009 torque), con gráficos.
+  corriente, P0004 bus CC, P0005 frecuencia, P0007 tensión de salida, P0009 torque) y la telemetría que calcula
+  (P0010 potencia, P0011 cos φ, P0030 temperatura de los IGBT, P0037 sobrecarga del motor), con gráficos y CSV.
 - **Parámetros del variador:** leerlos y escribir los de configuración, con un botón "Aplicar parámetros". Solo se
   pueden escribir los que no pueden dañar el variador ni el motor (ver [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md)).
 - **Grabación CSV** con descarga directa desde la página (abre bien en Excel en castellano).
