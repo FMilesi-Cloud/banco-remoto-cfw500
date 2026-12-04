@@ -74,7 +74,7 @@ def test_modbus_errores():
     with pytest.raises(ErrorVariador):
         modbus(c).leer(30)
     assert c.pedidos == [5]
-    with pytest.raises(SinComunicacion, match="no responde"):
+    with pytest.raises(SinComunicacion, match="no responde en COM9 a 19200 8E1, ID 1"):
         modbus(CFW500Falso({2: 0}, mudo=True)).leer(2)
 
 

@@ -12,6 +12,7 @@ import threading
 import time
 
 import serial
+from serial.tools.list_ports import comports
 
 from .parametros import BIT_HABILITA_GENERAL, BIT_HABILITA_RAMPA, P_CONTROL, P_REF_SERIE, POR_NUMERO, REF_100
 
@@ -44,12 +45,17 @@ def con_crc(trama: bytes) -> bytes:
     return trama + crc16(trama).to_bytes(2, "little")
 
 
+def puertos_serie() -> str:
+    return ", ".join(sorted(p.device for p in comports())) or "ninguno"
+
+
 class VariadorModbus:
     """Cliente Modbus RTU mínimo: función 03 (leer un registro) y 06 (escribir un registro)."""
 
     def __init__(self, puerto: str, baudios: int, paridad: str, bits_parada: int, direccion: int,
                  timeout_s: float, abrir_puerto=serial.Serial) -> None:
         self.direccion = direccion
+        self.descripcion = f"{puerto} a {baudios} {8}{paridad}{bits_parada}, ID {direccion}"  # para los errores
         self._abrir_puerto = lambda: abrir_puerto(puerto, baudios, bytesize=8, parity=paridad,
                                                   stopbits=bits_parada, timeout=timeout_s)
         self._ser = None
@@ -81,12 +87,14 @@ class VariadorModbus:
                     r += self._ser.read(largo - 5)
             except (serial.SerialException, OSError) as e:
                 self.cerrar_sin_lock()
-                raise SinComunicacion(f"puerto serie no disponible: {e}") from e
+                raise SinComunicacion(f"no se pudo abrir {self.descripcion.split()[0]} (¿lo tiene abierto otro programa, "
+                                      f"como VS Code, SuperDrive o WPS? puertos de esta PC: {puertos_serie()}): {e}") from e
         # Respuesta de excepción: dirección, función + 0x80, código, CRC (5 bytes).
         if len(r) >= 5 and r[1] == pdu[0] | 0x80 and crc16(r[:5]) == 0:
             raise ErrorVariador(EXCEPCIONES.get(r[2], f"excepción Modbus {r[2]}"))
         if len(r) != largo:
-            raise SinComunicacion("el variador no responde (¿cable, dirección P0308, velocidad P0310, P0312=2?)")
+            raise SinComunicacion(f"el variador no responde en {self.descripcion} (¿es el COM del conversor? "
+                                  f"puertos de esta PC: {puertos_serie()}. ¿Cable A/B, P0308, P0310, P0311, P0312=2?)")
         if crc16(r) != 0 or r[0] != self.direccion or r[1] != pdu[0]:
             raise SinComunicacion("respuesta corrupta (ruido o configuración serie distinta)")
         return r

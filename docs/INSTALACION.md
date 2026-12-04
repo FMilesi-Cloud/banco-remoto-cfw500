@@ -6,7 +6,7 @@ Paso a paso para dejar el banco funcionando en la PC (MiniPC) que está conectad
 
 1. Instalar Python 3.11 o más nuevo (python.org, marcando "Add python.exe to PATH").
 2. Clonar el repositorio con Git (es privado: la primera vez pide iniciar sesión en GitHub):
-   `git clone https://github.com/FMilesi-Cloud/banco-remoto-cfw500.git`. **Si la PC no tiene Git**, alcanza con
+   `git clone https://github.com/LaboratorioRemotoBanco/ExperienciaRemotaBanco.git`. **Si la PC no tiene Git**, alcanza con
    bajar el ZIP del repositorio, descomprimirlo y hacer doble clic en `ACTUALIZAR.cmd`: instala Git y deja la
    carpeta conectada al repositorio (ver "6. Actualizar").
 3. Doble clic en `INICIAR.cmd`. La primera vez crea el entorno e instala lo necesario (unos minutos) y crea `.env`.
