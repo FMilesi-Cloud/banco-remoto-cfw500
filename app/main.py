@@ -196,7 +196,13 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             for camara in camaras.values():
                 await asyncio.to_thread(camara.cerrar)
 
-    app = FastAPI(lifespan=ciclo_de_vida, docs_url=None, redoc_url=None, openapi_url=None)
+    app = FastAPI(
+        lifespan=ciclo_de_vida,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+        telemetry={"logs": False, "tracing": False, "metrics": False},
+    )
     app.state.variador = variador
 
     @app.middleware("http")
