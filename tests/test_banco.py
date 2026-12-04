@@ -80,6 +80,10 @@ def test_modbus_respeta_el_silencio_entre_tramas():
     v = modbus(PuertoConSilencio({1: 12, 2: 34}))
     assert v.leer(1) == 12
     assert v.leer(2) == 34
+    # BANCO_PAUSA_S alarga el silencio por encima del mínimo del protocolo.
+    silencio = 0.05
+    v = VariadorModbus("COM9", 19200, "E", 1, 1, 0.1, 0.05, abrir_puerto=lambda *a, **k: PuertoConSilencio({1: 12}))
+    assert v.leer(1) == 12 and v.leer(1) == 12
 
 
 def test_modbus_errores():

@@ -58,7 +58,7 @@ class VariadorModbus:
     """Cliente Modbus RTU mínimo: función 03 (leer un registro) y 06 (escribir un registro)."""
 
     def __init__(self, puerto: str, baudios: int, paridad: str, bits_parada: int, direccion: int,
-                 timeout_s: float, abrir_puerto=serial.Serial) -> None:
+                 timeout_s: float, pausa_s: float = 0.0, abrir_puerto=serial.Serial) -> None:
         self.direccion = direccion
         self.descripcion = f"{puerto} a {baudios} {8}{paridad}{bits_parada}, ID {direccion}"  # para los errores
         self._abrir_puerto = lambda: abrir_puerto(puerto, baudios, bytesize=8, parity=paridad,
@@ -68,6 +68,9 @@ class VariadorModbus:
         # Modbus RTU separa tramas por 3,5 caracteres (1,75 ms por encima de 19200 baud).
         bits_por_caracter = 1 + 8 + (paridad != "N") + bits_parada
         self._silencio_s = 0.00175 if baudios > 19200 else 3.5 * bits_por_caracter / baudios
+        # Ese mínimo del protocolo no siempre alcanza: con pedidos pegados el CFW500 deja de contestar algunos
+        # (laboratorio, 04/12: "no responde" de a ratos en cualquier registro). pausa_s = BANCO_PAUSA_S.
+        self._silencio_s = max(self._silencio_s, pausa_s)
         self._proximo_pedido = 0.0
 
     def leer(self, registro: int) -> int:

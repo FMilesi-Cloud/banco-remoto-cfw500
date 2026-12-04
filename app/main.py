@@ -63,7 +63,8 @@ def describir(par: Parametro | None, p: int, crudo: int | None = None, error: st
 
 def crear_app(settings: Settings | None = None) -> FastAPI:
     s = settings or Settings()
-    variador = (VariadorModbus(s.puerto_serie, s.baudios, s.paridad, s.bits_parada, s.direccion, s.timeout_s)
+    variador = (VariadorModbus(s.puerto_serie, s.baudios, s.paridad, s.bits_parada, s.direccion, s.timeout_s,
+                                s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
     grabador = Grabador(s.carpeta_grabaciones, s.max_grabacion_s, s.formato_csv)
     campos = [{"p": par.codigo, "nombre": par.campo, "titulo": par.nombre, "unidad": par.unidad, "dec": par.dec}

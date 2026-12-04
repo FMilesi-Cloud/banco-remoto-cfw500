@@ -20,6 +20,8 @@ class Settings(BaseSettings):
     bits_parada: int = Field(1, ge=1, le=2)
     direccion: int = Field(1, ge=1, le=247)
     timeout_s: float = Field(0.3, gt=0, le=5)
+    # Pausa mínima entre un pedido y el siguiente. Si el variador "no responde" de a ratos, subirla (probar_enlace.py).
+    pausa_s: float = Field(0.02, ge=0, le=1)
     # Cada cuánto se leen las variables de funcionamiento (P0001..P0009). Cada una es un pedido Modbus.
     periodo_lectura_s: float = Field(0.25, ge=0.05, le=10)
 
