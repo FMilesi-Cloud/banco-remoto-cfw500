@@ -1,7 +1,8 @@
 // Gemelo digital del tablero: mismas posiciones que el físico (docs/img/foto-tablero.jpg).
 // 4 llaves, 3 testigos (luces: solo muestran, no se tocan), potenciómetro (en la perforación junto a los
 // testigos) y el CFW500 al centro. Llaves y potenciómetro viven en el servidor (/api/tablero): todos ven lo
-// mismo. Son simulados: no mueven nada físico (con el simulador, el potenciómetro maneja el motor simulado).
+// mismo. El servidor los manda al variador por Modbus (P0682/P0683): llave 1 gira/para, llave 2 sentido, llave 4
+// reset de falla, potenciómetro = referencia de velocidad.
 // Los testigos muestran las salidas digitales del variador (P0013: testigo 1 = DO1...).
 // La pantalla del CFW500 muestra las variables de funcionamiento que manda el servidor (app.js las pasa con
 // Tablero.datos) y se navega con el dial (solo lectura, cada uno la suya).
@@ -10,6 +11,7 @@
 window.Tablero = (() => {
   const NS = "http://www.w3.org/2000/svg";
   const LLAVES = [[170, 165], [310, 165], [172, 305], [315, 305]];
+  const FUNCION = ["Gira / Para", "Sentido (cerrada = antihorario)", "Sin función", "Reset de falla"];
   const TESTIGOS = [[585, 155], [720, 152], [595, 290]];
   const POT = [730, 285];
   let campos = [], ultimos = [], verParametro = 0, conDatos = false, salidas = null;
@@ -53,7 +55,7 @@ window.Tablero = (() => {
     el("rect", { x: 0, y: 0, width: 1005, height: 1000, rx: 10, fill: "#151515" });
 
     LLAVES.forEach(([x, y], i) => {
-      const g = control("llaves", i, `Llave ${i + 1}`);
+      const g = control("llaves", i, `Llave ${i + 1}: ${FUNCION[i]}`);
       el("circle", { cx: x, cy: y + 4, r: 34, fill: "#000", opacity: .5 }, g);
       el("circle", { class: "foco", cx: x, cy: y, r: 33, fill: "url(#aro)", stroke: "transparent" }, g);
       el("circle", { cx: x, cy: y, r: 25, fill: "#1d1d1d" }, g);
@@ -168,14 +170,13 @@ window.Tablero = (() => {
       const pal = g.querySelector(".palanca");
       pal.setAttribute("transform", `rotate(${on ? 45 : -45} ${pal.dataset.x} ${pal.dataset.y})`);
       g.setAttribute("aria-checked", on);
-      g.querySelector("title").textContent = `Llave ${i + 1}: ${on ? "cerrada" : "abierta"}`;
+      g.querySelector("title").textContent = `Llave ${i + 1} · ${FUNCION[i]}: ${on ? "cerrada" : "abierta"}`;
     });
     const pot = estado.potenciometro;
     partes.aguja.setAttribute("transform", `rotate(${-135 + pot * 2.7} ${POT[0]} ${POT[1]})`);
     partes.potTexto.textContent = `${pot} %`;
     const gp = svg.querySelector('[data-control="potenciometro"]');
     gp.setAttribute("aria-valuemin", 0); gp.setAttribute("aria-valuemax", 100); gp.setAttribute("aria-valuenow", pot);
-    document.getElementById("tablero-modo").hidden = !estado.simulado;
   }
 
   async function enviar(cambio) {

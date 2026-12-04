@@ -128,6 +128,12 @@ function mostrarEstado(e) {
   Tablero.datos({ vivo, salidas: e.salidas });
   $("param-enlace").textContent = vivo ? "✓ Conectado" : "✗ Sin conexión";
   $("param-enlace").classList.toggle("caida", !vivo);
+  // Tablero: con el simulador maneja el motor simulado; con Modbus, avisa si el variador rechaza el mando.
+  const modo = $("tablero-modo");
+  modo.hidden = e.fuente !== "simulador" && !e.error_mando;
+  modo.textContent = e.fuente === "simulador" ? "Simulado" : "Sin mando";
+  modo.title = e.fuente === "simulador" ? "Maneja el motor del simulador, no el banco real"
+    : `El variador no acepta el mando por serie (P0682/P0683): ${e.error_mando}`;
 
   const g = e.grabacion;
   $("btn-grabar").classList.toggle("activa", g.activa);
@@ -284,6 +290,7 @@ async function leerTodo() {
     if (!r.ok) { mensaje(`No se pudo leer: ${datos.detail || r.status}`, true); return; }
     $("tabla-param").replaceChildren(...datos.filter((p) => p.escribir).map(filaEscribible));
     $("tabla-lecturas").replaceChildren(...datos.filter((p) => !p.escribir).map(filaLectura));
+    $("btn-aplicar").hidden = false;  // recién con valores leídos se puede aplicar: si no, se escribiría a ciegas
     mensaje(`Valores leídos del variador a las ${new Date().toLocaleTimeString("es-AR")}.`);
   } catch {
     mensaje("Sin conexión con el servidor.", true);
@@ -328,6 +335,25 @@ $("form-param").onsubmit = async (e) => {
 };
 
 $("btn-leer").onclick = leerTodo;
+
+$("btn-restablecer").onclick = async () => {
+  if (!confirm("¿Volver a escribir los valores de base del banco en el variador (rampas y velocidades)?")) return;
+  $("btn-restablecer").disabled = true;
+  mensaje("Restableciendo valores de base…");
+  try {
+    const r = await fetch("api/parametros/restablecer", { method: "POST" });
+    const datos = await r.json();
+    if (!r.ok) { mensaje(`No se pudo restablecer: ${datos.detail || r.status}`, true); return; }
+    await leerTodo();
+    const errores = datos.filter((p) => p.error);
+    if (errores.length) mensaje(`Restablecidos ${datos.length - errores.length} de ${datos.length}. ${errores.map((p) => `${p.codigo}: ${p.error}`).join(" · ")}`, true);
+    else mensaje(`Restablecidos los valores de base: ${datos.map((p) => `${p.codigo} = ${textoValor(p)}`).join(" · ")}.`);
+  } catch {
+    mensaje("Sin conexión con el servidor.", true);
+  } finally {
+    $("btn-restablecer").disabled = false;
+  }
+};
 $("form-otro").onsubmit = async (e) => {
   e.preventDefault();
   const n = Number($("otro").value);

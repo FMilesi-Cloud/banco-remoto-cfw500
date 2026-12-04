@@ -11,8 +11,9 @@ todo:
 - **Parámetros del variador:** leerlos y escribir los de configuración, con un botón "Aplicar parámetros". Solo se
   pueden escribir los que no pueden dañar el variador ni el motor (ver [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md)).
 - **Grabación CSV** con descarga directa desde la página (abre bien en Excel en castellano).
-- **Dos cámaras** (motor y tablero) y el **tablero digital** (llaves y potenciómetro simulados; los testigos muestran
-  las salidas digitales del variador).
+- **Dos cámaras** (motor y tablero) y el **tablero digital**: las llaves y el potenciómetro mandan el variador
+  por Modbus (gira/para, sentido, reset de falla y referencia de velocidad, P0682/P0683); los testigos muestran las
+  salidas digitales.
 
 No tiene login ni turnos: el acceso y los turnos los maneja la plataforma de CONFEDI/UBA.
 
@@ -32,7 +33,7 @@ Diagrama completo: [`docs/arquitectura.html`](docs/arquitectura.html).
 Con Python 3.11 o más nuevo instalado: doble clic en **`INICIAR.cmd`** y abrir http://localhost:8200.
 
 La primera vez crea el entorno de Python, instala lo necesario y copia `.env.example` como `.env`. Por defecto usa un
-**CFW500 simulado**: el potenciómetro del tablero digital mueve el motor simulado y los parámetros de rampas y
+**CFW500 simulado**: la llave 1 y el potenciómetro del tablero digital mueven el motor simulado y los parámetros de rampas y
 velocidades cambian su comportamiento, así que se puede probar todo sin el banco.
 
 A mano:

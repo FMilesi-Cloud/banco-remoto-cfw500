@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     fuente: Literal["modbus", "simulador"] = "simulador"
 
     # Modbus RTU: tienen que coincidir con P0308 (dirección), P0310 (velocidad), P0311 (bits) y P0312=2 (Modbus RTU).
-    puerto_serie: str = "COM3"
+    puerto_serie: str = "COM7"
     baudios: int = 19200
     paridad: Literal["N", "E", "O"] = "E"
     bits_parada: int = Field(1, ge=1, le=2)
@@ -34,6 +34,8 @@ class Settings(BaseSettings):
     historial_s: int = Field(30, ge=0, le=600)  # historial que recibe quien recién abre la página
     max_clientes: int = Field(20, ge=1, le=200)
     sin_datos_tras_s: float = Field(2.0, gt=0)
+    # Si nadie tiene la página abierta durante este tiempo, el tablero vuelve a "para" y el motor frena por rampa.
+    parar_sin_clientes_s: float = Field(5.0, ge=1, le=300)
 
     # Webcams USB enchufadas en esta PC: índice de cada una (0 = la primera). Vacío = sin esa cámara. Ojo: el índice
     # puede cambiar si se enchufan en otro puerto o hay otra cámara (en la notebook de desarrollo la C922 era la 1).

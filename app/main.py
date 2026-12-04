@@ -30,7 +30,9 @@ from .camara import TIPO as TIPO_MJPEG
 from .camara import CamaraUSB
 from .config import Settings
 from .grabador import ErrorGrabacion, Grabador
-from .parametros import CATALOGO, GRAFICADOS, MAX_PARAMETRO, POR_NUMERO, Parametro
+from .parametros import (CATALOGO, GRAFICADOS, MAX_PARAMETRO, P_CONTROL, P_REF_SERIE, POR_NUMERO, RESTABLECIBLES,
+                         Parametro,
+                         palabra_control, referencia_serie)
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
 
 log = logging.getLogger(__name__)
@@ -70,7 +72,9 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     vivo = {"enlace": "desconectado", "error": None, "estado_variador": None, "salidas": None, "ultima": None}
     historial: deque[dict] = deque()
     clientes: set[asyncio.Queue] = set()
-    tablero = {"llaves": [False] * N_LLAVES, "potenciometro": 0, "simulado": True}
+    # Llaves y potenciómetro mandan el variador por Modbus (palabra de control P0682 y referencia P0683). Arranca
+    # todo abierto y en 0: el motor parado.
+    tablero = {"llaves": [False] * N_LLAVES, "potenciometro": 0, "simulado": s.fuente == "simulador"}
     # Dos webcams USB: una mira el motor y otra el tablero. Cada una se prende solo mientras alguien la mira.
     camaras = {nombre: CamaraUSB(indice, s.camara_ancho, s.camara_alto, s.camara_fps)
                for nombre, indice in (("motor", s.camara_motor_usb), ("tablero", s.camara_tablero_usb))
@@ -86,6 +90,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     def estado() -> dict:
         recibiendo = vivo["ultima"] is not None and time.monotonic() - vivo["ultima"] < s.sin_datos_tras_s
         return {"tipo": "estado", "fuente": s.fuente, "enlace": vivo["enlace"], "error": vivo["error"],
+                "error_mando": vivo.get("error_mando"),
                 "recibiendo_datos": recibiendo, "estado_variador": vivo["estado_variador"], "salidas": vivo["salidas"],
                 "grabacion": grabador.estado(), "clientes": len(clientes)}
 
@@ -112,12 +117,33 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         except ErrorVariador:
             return None  # ese parámetro no existe en este equipo
 
+    def mandar_tablero() -> None:
+        """Escribe la palabra de control y la referencia según el tablero. Se repite en cada ciclo de lectura: si el
+        servidor o la PC se caen, el variador deja de recibirlas y para por su watchdog serie (P0313/P0314)."""
+        try:
+            variador.escribir(P_REF_SERIE, referencia_serie(tablero["potenciometro"]))
+            variador.escribir(P_CONTROL, palabra_control(tablero["llaves"]))
+            vivo["error_mando"] = None
+        except SinComunicacion:
+            raise
+        except ErrorVariador as e:
+            if vivo.get("error_mando") is None:
+                log.warning("El variador no acepta el mando del tablero (P0682/P0683): %s", e)
+            vivo["error_mando"] = str(e)
+
+    def parar(motivo: str) -> None:
+        if tablero["llaves"][0] or tablero["potenciometro"]:
+            log.warning("Motor parado: %s", motivo)
+        tablero["llaves"][0] = False
+        tablero["potenciometro"] = 0
+
     def sondear(loop: asyncio.AbstractEventLoop, detener: threading.Event) -> None:
-        """Hilo: lee las variables de funcionamiento cada periodo_lectura_s."""
+        """Hilo: manda el tablero y lee las variables de funcionamiento cada periodo_lectura_s."""
         espera = 1.0
         while not detener.is_set():
             inicio = time.monotonic()
             try:
+                mandar_tablero()
                 valores = []
                 for par in GRAFICADOS:
                     try:
@@ -139,8 +165,14 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             detener.wait(max(0.0, s.periodo_lectura_s - (time.monotonic() - inicio)))
 
     async def bucle_estado() -> None:
+        ultimo_cliente = time.monotonic()
         while True:
             await asyncio.sleep(1.0)
+            # Nadie mirando la página (cerró la pestaña, se cortó internet): el motor no queda girando solo.
+            if clientes:
+                ultimo_cliente = time.monotonic()
+            elif time.monotonic() - ultimo_cliente > s.parar_sin_clientes_s:
+                parar(f"nadie conectado hace más de {s.parar_sin_clientes_s:g} s")
             difundir(estado())
 
     @asynccontextmanager
@@ -156,6 +188,10 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             detener.set()
             tarea.cancel()
             hilo.join(timeout=5)
+            try:
+                variador.escribir(P_CONTROL, 0)  # apagado del servidor: parar el motor
+            except ErrorVariador:
+                pass
             grabador.detener("apagado del servidor")
             for camara in camaras.values():
                 await asyncio.to_thread(camara.cerrar)
@@ -212,6 +248,23 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         except ErrorVariador as e:
             raise HTTPException(409, f"P{p:04d}: {e}") from e
 
+    @app.post("/api/parametros/restablecer")
+    def restablecer(request: Request):
+        """Escribe el valor de base de cada parámetro que lo tiene. Sigue aunque alguno falle (lo informa)."""
+        validar_origen(request)
+        resultado = []
+        for par in RESTABLECIBLES:
+            try:
+                variador.escribir(par.p, par.a_crudo(par.defecto))
+                resultado.append(describir(par, par.p, variador.leer(par.p)))
+            except SinComunicacion as e:
+                raise HTTPException(503, str(e)) from e
+            except ErrorVariador as e:
+                resultado.append(describir(par, par.p, error=str(e)))
+        log.info("Parámetros restablecidos a los valores de base (desde %s)",
+                 request.client.host if request.client else "?")
+        return resultado
+
     @app.post("/api/parametros/{p}")
     def escribir(p: int, cambio: Escritura, request: Request):
         validar_origen(request)
@@ -262,7 +315,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(404, "no encontrada") from e
         return FileResponse(ruta, media_type="text/csv", filename=nombre)
 
-    # --- Tablero digital (simulado: no mueve nada físico) ---
+    # --- Tablero digital: lo manda al variador el hilo de sondeo (mandar_tablero) ---
 
     @app.get("/api/tablero")
     def ver_tablero():
@@ -273,13 +326,13 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         validar_origen(request)
         if cambio.elemento == "potenciometro":
             tablero["potenciometro"] = max(0, min(100, int(cambio.valor)))
-            if isinstance(variador, VariadorSimulado):
-                variador.referencia = tablero["potenciometro"] / 100
         else:
             lista = tablero[cambio.elemento]
             if not 0 <= cambio.indice < len(lista):
                 raise HTTPException(422, "índice fuera de rango")
             lista[cambio.indice] = bool(cambio.valor)
+        log.info("Tablero: %s %s = %s (desde %s)", cambio.elemento, cambio.indice, cambio.valor,
+                 request.client.host if request.client else "?")
         return tablero
 
     # --- Cámara ---

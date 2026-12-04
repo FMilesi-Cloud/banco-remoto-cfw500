@@ -17,7 +17,7 @@ y volver a abrir `INICIAR.cmd`.
 ## 2. Variador CFW500 por Modbus RTU
 
 1. Enchufar el **conversor USB-RS485** y ver su puerto en el Administrador de dispositivos → Puertos (COM y LPT),
-   por ejemplo `COM3`. **SuperDrive G2 y WPS tienen que estar cerrados:** el puerto lo usa un solo programa a la vez.
+   por ejemplo `COM7`. **SuperDrive G2 y WPS tienen que estar cerrados:** el puerto lo usa un solo programa a la vez.
 2. En el variador, dejar la comunicación serie en **Modbus RTU** y anotar dirección (**P0308**), velocidad
    (**P0310**), paridad y bits de parada (**P0311**) y protocolo (**P0312**). Los números de cada opción están en el
    manual de comunicación serie del CFW500.
@@ -25,7 +25,7 @@ y volver a abrir `INICIAR.cmd`.
 
    ```ini
    BANCO_FUENTE=modbus
-   BANCO_PUERTO_SERIE=COM3
+   BANCO_PUERTO_SERIE=COM7
    BANCO_BAUDIOS=19200
    BANCO_PARIDAD=E
    BANCO_BITS_PARADA=1
@@ -37,8 +37,23 @@ y volver a abrir `INICIAR.cmd`.
    (puerto ocupado, el variador no responde, respuesta corrupta por paridad o velocidad distinta...).
 5. **Revisar la lista de parámetros** (`app/parametros.py`) contra el manual de programación del CFW500 del
    laboratorio: números, decimales y rangos (ver [`SEGURIDAD.md`](SEGURIDAD.md)). Si el motor del banco no es de
-   4 polos y 50 Hz, ajustar `VEL_MAX`.
-6. Confirmar en el tablero real qué salida digital enciende cada testigo (la página supone testigo 1 = DO1,
+   4 polos y 50 Hz, ajustar `VEL_MAX`. Cargar en `defecto` los **valores de base** del banco: son los que escribe el
+   botón "Restablecer valores de base".
+6. **Mando desde el tablero digital** (llaves y potenciómetro de la página). El servidor escribe la palabra de
+   control **P0682** y la referencia **P0683** unas 4 veces por segundo. Para que el variador les haga caso, en el
+   CFW500 (desde la HMI o desde la página):
+   - **P0220** = siempre REM (o "Serie/USB"), **P0222**, **P0226** y **P0227** = "Serie/USB" (los números de cada
+     opción, en el manual de programación).
+   - **Watchdog serie: P0314** = 1 a 2 s y **P0313** = parar por rampa (ver número en el manual). Así, si la PC, el
+     programa o el cable se caen, el variador para solo. **Sin esto, un corte deja el motor girando.**
+   - Verificar en el manual de comunicación serie los bits de P0682 (bit 0 habilita rampa, 1 habilita general,
+     2 sentido horario, 4 REM, 7 reset de fallas) y que P0683 = 8192 es la velocidad nominal (`REF_100` en
+     `app/parametros.py`).
+   - Probar con el motor desacoplado: llave 1 cerrada + potenciómetro al 20 % tiene que girar; cerrar la pestaña del
+     navegador tiene que pararlo en unos 5 s (`BANCO_PARAR_SIN_CLIENTES_S`); desenchufar el USB-RS485 tiene que
+     pararlo por el watchdog.
+   - Si arriba del tablero aparece **"Sin mando"**, el variador rechaza P0682/P0683 (pasar el mouse: dice por qué).
+7. Confirmar en el tablero real qué salida digital enciende cada testigo (la página supone testigo 1 = DO1,
    testigo 2 = DO2, testigo 3 = DO3).
 
 Las variables se leen unas 4 veces por segundo a 19200 baudios (`BANCO_PERIODO_LECTURA_S=0.25`; cada variable es un

@@ -54,7 +54,7 @@
         <article class="panel">
           <div class="panel-cab">
             <h3>Tablero digital</h3>
-            <span id="tablero-modo" class="pill pill-warn" title="Llaves y potenciómetro no mueven nada físico">Simulado</span>
+            <span id="tablero-modo" class="pill pill-warn" hidden></span>
           </div>
           <div class="panel-cuerpo video oscuro">
             <div id="tablero" class="tablero"></div>
@@ -70,6 +70,8 @@
           <span id="param-enlace" class="insignia">Conectando…</span>
           <span id="param-modo" class="sutil"></span>
           <span class="espacio"></span>
+          <button id="btn-restablecer" type="button" class="chico"
+                  title="Vuelve a escribir los valores de base del banco (rampas y velocidades)">Restablecer valores de base</button>
           <button id="btn-leer" type="button" class="chico">Leer del variador</button>
         </div>
         <div class="panel-cuerpo desplazable">
@@ -78,7 +80,7 @@
               <thead><tr><th>Parámetro</th><th>Descripción</th><th>Valor</th></tr></thead>
               <tbody id="tabla-param"></tbody>
             </table>
-            <button id="btn-aplicar" type="submit" class="aplicar">Aplicar parámetros</button>
+            <button id="btn-aplicar" type="submit" class="aplicar" hidden>Aplicar parámetros</button>
           </form>
           <p id="msg-param" class="sutil" role="status"></p>
           <details>

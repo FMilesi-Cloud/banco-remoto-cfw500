@@ -23,6 +23,15 @@ lectura, poner `escribir=False` en todos.
 
 Cada escritura queda en el log del programa con el parámetro, el valor y la IP de quien la hizo.
 
+**Restablecer valores de base** (botón del panel de parámetros, pide confirmación): vuelve a escribir el valor
+`defecto` de cada parámetro escribible que lo tiene: hoy rampas (P0100/P0101 = 5 s) y velocidades (P0121 = 90,
+P0133 = 90, P0134 = 1500 rpm). No toca P0000, P0220-P0227 ni P0263-P0266 (no tienen valor de base cargado: si se
+quiere que también vuelvan, poner su `defecto` en `app/parametros.py` con el número de opción del manual). No usa
+la carga de fábrica P0204.
+
+**Aplicar parámetros** aparece recién cuando se leyeron los valores del variador al menos una vez: así nunca se
+escribe sobre valores que no se vieron.
+
 ## Sin login
 
 La página no pide usuario: el acceso lo da la plataforma de turnos (CONFEDI/UBA). Eso significa que **cualquiera que
@@ -43,4 +52,29 @@ Otras protecciones que sí tiene:
 - Cabeceras de seguridad (CSP sin recursos externos, sin incrustar la página en otros sitios).
 - El alumno no tiene ningún acceso a la computadora: no hay escritorio remoto ni carpetas compartidas.
 
-El tablero digital **no mueve nada físico** (llaves y potenciómetro son simulados).
+## Tablero digital: mando del motor
+
+Las llaves y el potenciómetro de la página **arrancan y paran el motor real** por Modbus. Solo el servidor escribe
+P0682 (palabra de control) y P0683 (referencia); `/api/parametros` no los acepta.
+
+| Elemento | Qué hace |
+|---|---|
+| Llave 1 | Gira / para (habilita rampa y general). Al abrirla frena por rampa (P0101). |
+| Llave 2 | Sentido de giro (cerrada = antihorario). La inversión pasa por cero con las rampas. |
+| Llave 3 | Sin función. |
+| Llave 4 | Reset de falla. |
+| Potenciómetro | Referencia 0-100 % de la velocidad nominal; el variador la limita a P0133-P0134 (≤ 1500 rpm). |
+
+Paradas automáticas, de la más cercana a la más lejana:
+
+1. **Nadie con la página abierta** durante `BANCO_PARAR_SIN_CLIENTES_S` (5 s por defecto): llave 1 abierta y
+   potenciómetro a 0. Cubre al alumno que cierra la pestaña o pierde internet.
+2. **Se apaga el programa:** escribe P0682 = 0 (para) antes de cerrar.
+3. **Se cae la PC, el programa o el cable:** el servidor deja de refrescar P0682 y para el **watchdog serie del
+   variador** (P0313/P0314). Hay que configurarlo a mano (ver [`INSTALACION.md`](INSTALACION.md)); sin él, este
+   caso deja el motor girando.
+4. **Parada de emergencia física** del tablero: sigue siendo la que manda. Las paradas de software no la reemplazan.
+
+Cada cambio del tablero queda en el log con la IP. Todos los que tienen la página abierta comparten el mismo tablero.
+Invertir el sentido con el motor rápido y rampas cortas puede dar falla por sobretensión en el bus (no hay resistencia
+de frenado): el variador se protege solo y se resetea con la llave 4.

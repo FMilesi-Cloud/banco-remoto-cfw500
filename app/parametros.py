@@ -35,7 +35,9 @@ class Parametro:
     grafico: bool = False  # variable de funcionamiento: se lee todo el tiempo, se grafica y se graba en el CSV
     campo: str = ""        # nombre corto para el gráfico y la columna del CSV
     opciones: dict[int, str] = field(default_factory=dict)  # textos de los valores (enumerados)
-    defecto: float = 0     # valor inicial en el simulador
+    # Valor de base: lo que escribe "Restablecer valores de base" (solo en los escribibles) y el valor inicial del
+    # simulador. None = no se restablece. **Ajustarlos a como tiene que quedar el banco del laboratorio.**
+    defecto: float | None = None
 
     @property
     def codigo(self) -> str:
@@ -45,6 +47,10 @@ class Parametro:
         if self.con_signo and crudo >= 0x8000:
             crudo -= 0x10000
         return crudo / 10 ** self.dec if self.dec else crudo
+
+    @property
+    def restablecible(self) -> bool:
+        return self.escribir and self.defecto is not None
 
     def a_crudo(self, valor: float) -> int:
         return round(valor * 10 ** self.dec) & 0xFFFF
@@ -100,4 +106,32 @@ CATALOGO: list[Parametro] = [
 
 POR_NUMERO = {par.p: par for par in CATALOGO}
 GRAFICADOS = [par for par in CATALOGO if par.grafico]
+RESTABLECIBLES = [par for par in CATALOGO if par.restablecible]
 MAX_PARAMETRO = 1999  # "leer otro parámetro" acepta cualquier número hasta acá (leer no cambia nada)
+
+# --- Mando por Modbus desde el tablero digital (solo los escribe el servidor, nunca /api/parametros) ---
+# Para que el variador les haga caso: P0220-P0227 con la opción "Serie/USB" (ver números en el manual).
+# Bits y escala del manual de comunicación serie del CFW500: **verificarlos contra el del equipo.**
+P_CONTROL = 682     # palabra de control
+P_REF_SERIE = 683   # referencia de velocidad por serie
+REF_100 = 8192      # P0683 = 8192 -> velocidad nominal (P0403); 100 % del potenciómetro, sin sobrevelocidad
+BIT_HABILITA_RAMPA, BIT_HABILITA_GENERAL, BIT_HORARIO, BIT_REMOTO, BIT_RESET = 1, 2, 4, 16, 128
+
+
+def palabra_control(llaves: list[bool]) -> int:
+    """Llave 1 = gira/para, llave 2 = sentido (cerrada = antihorario), llave 3 sin función, llave 4 = reset de falla.
+
+    Siempre pide REM: si P0220 no está en "Serie/USB", el bit se ignora.
+    """
+    palabra = BIT_REMOTO
+    if llaves[0]:
+        palabra |= BIT_HABILITA_RAMPA | BIT_HABILITA_GENERAL
+    if not llaves[1]:
+        palabra |= BIT_HORARIO
+    if llaves[3]:
+        palabra |= BIT_RESET
+    return palabra
+
+
+def referencia_serie(potenciometro: int) -> int:
+    return round(max(0, min(100, potenciometro)) / 100 * REF_100)

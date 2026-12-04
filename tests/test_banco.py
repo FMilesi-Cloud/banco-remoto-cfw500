@@ -68,6 +68,41 @@ def test_modbus_errores():
         modbus(CFW500Falso({2: 0}, mudo=True)).leer(2)
 
 
+def test_botones_mandan_lo_mismo_que_los_scripts_del_laboratorio(tmp_path, monkeypatch):
+    """"Aplicar" y "Leer otro" por la API, con fuente=modbus, salen con las mismas tramas que prueba 2.py
+    (write_register(100, 45, device_id=1)) y prueba1.py (read_holding_registers(23, count=1, device_id=1))."""
+    falso = CFW500Falso({23: 7, 100: 50})
+    monkeypatch.setattr("app.main.VariadorModbus", lambda *a, **k: modbus(falso))
+    s = Settings(_env_file=None, fuente="modbus", carpeta_grabaciones=tmp_path)
+    with TestClient(crear_app(s)) as c:
+        r = c.post("/api/parametros/100", json={"valor": 4.5})
+        assert r.status_code == 200 and r.json()["valor"] == 4.5
+        assert con_crc(bytes.fromhex("01060064002D")) in falso.tramas
+        assert c.get("/api/parametros/23").json()["crudo"] == 7
+        assert con_crc(bytes.fromhex("010300170001")) in falso.tramas
+
+
+def test_tablero_manda_el_variador_por_modbus(tmp_path, monkeypatch):
+    falso = CFW500Falso({682: 0, 683: 0})
+    monkeypatch.setattr("app.main.VariadorModbus", lambda *a, **k: modbus(falso))
+    s = Settings(_env_file=None, fuente="modbus", carpeta_grabaciones=tmp_path, periodo_lectura_s=0.05,
+                 parar_sin_clientes_s=1)
+    with TestClient(crear_app(s)) as c:
+        time.sleep(0.2)
+        assert falso.regs[682] == 0b10100  # arranca parado: REM + horario, sin habilitar
+        assert c.get("/api/tablero").json()["simulado"] is False
+        c.post("/api/tablero", json={"elemento": "llaves", "indice": 0, "valor": True})
+        c.post("/api/tablero", json={"elemento": "llaves", "indice": 1, "valor": True})
+        c.post("/api/tablero", json={"elemento": "potenciometro", "indice": 0, "valor": 50})
+        time.sleep(0.2)
+        assert falso.regs[682] == 0b10011  # gira, antihorario
+        assert falso.regs[683] == 4096     # 50 % de 8192 (velocidad nominal)
+        time.sleep(2.5)  # nadie con la página abierta: para solo
+        assert falso.regs[682] & 0b11 == 0 and falso.regs[683] == 0
+        c.post("/api/tablero", json={"elemento": "llaves", "indice": 0, "valor": True})
+    assert falso.regs[682] == 0  # al apagar el servidor
+
+
 @pytest.fixture
 def cliente(tmp_path):
     s = Settings(_env_file=None, fuente="simulador", carpeta_grabaciones=tmp_path, periodo_lectura_s=0.05)
@@ -96,11 +131,24 @@ def test_parametros(cliente):
     otro = {"Origin": "https://otro-sitio.com"}
     assert cliente.post("/api/parametros/100", json={"valor": 3}, headers=otro).status_code == 403
 
+    # Restablecer: vuelven los valores de base y no toca los que no tienen base (P0000, P0220...).
+    cliente.post("/api/parametros/134", json={"valor": 1000})
+    cliente.post("/api/parametros/220", json={"valor": 3})
+    assert cliente.post("/api/parametros/restablecer", headers=otro).status_code == 403
+    r = cliente.post("/api/parametros/restablecer")
+    assert r.status_code == 200
+    assert {p["codigo"]: p["valor"] for p in r.json()} == {
+        "P0100": 5, "P0101": 5, "P0121": 90, "P0133": 90, "P0134": 1500}
+    assert cliente.get("/api/parametros/220").json()["valor"] == 3
+
 
 def test_tablero_mueve_el_simulador_y_se_graba_el_csv(cliente):
     assert cliente.post("/api/parametros/100", json={"valor": 1}).status_code == 200
     assert cliente.post("/api/grabacion/iniciar").status_code == 200
     cliente.post("/api/tablero", json={"elemento": "potenciometro", "indice": 0, "valor": 100})
+    time.sleep(0.3)
+    assert POR_NUMERO[2].a_valor(cliente.app.state.variador.leer(2)) == 0  # llave 1 abierta: no gira
+    cliente.post("/api/tablero", json={"elemento": "llaves", "indice": 0, "valor": True})
     time.sleep(1.2)
     rpm = POR_NUMERO[2].a_valor(cliente.app.state.variador.leer(2))
     assert rpm > 1400

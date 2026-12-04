@@ -13,7 +13,7 @@ import time
 
 import serial
 
-from .parametros import POR_NUMERO
+from .parametros import BIT_HABILITA_GENERAL, BIT_HABILITA_RAMPA, P_CONTROL, P_REF_SERIE, POR_NUMERO, REF_100
 
 EXCEPCIONES = {
     1: "función no soportada",
@@ -99,23 +99,28 @@ class VariadorModbus:
 class VariadorSimulado:
     """CFW500 de mentira para probar la página sin hardware.
 
-    Guarda los parámetros escribibles y calcula las lecturas: el motor sigue la referencia (el potenciómetro del
-    tablero digital) con las rampas de P0100/P0101, entre P0133 y P0134. Rechaza escribir lecturas y números que
-    no conoce, como el variador real.
+    Guarda los parámetros escribibles y calcula las lecturas. Se maneja como el real por serie: gira si la palabra
+    de control (P0682) tiene habilitados rampa y general, y sigue la referencia P0683 (el potenciómetro del tablero)
+    con las rampas de P0100/P0101, entre P0133 y P0134. Rechaza escribir lecturas y números que no conoce.
     """
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         # Lo que el variador guarda (configuración); el resto son lecturas que se calculan.
-        self.regs = {par.p: par.a_crudo(par.defecto) for par in POR_NUMERO.values()
+        self.regs = {par.p: par.a_crudo(par.defecto or 0) for par in POR_NUMERO.values()
                      if not par.grafico and par.p not in (6, 12, 13, 48, 49)}
-        self.referencia = 0.0  # 0..1, la fija el potenciómetro del tablero
+        self.regs[P_CONTROL] = self.regs[P_REF_SERIE] = 0  # los escribe el servidor desde el tablero
         self.rpm = 0.0
         self.acel = 0.0
         self._t = time.monotonic()
 
     def _v(self, p: int) -> float:
         return POR_NUMERO[p].a_valor(self.regs[p])
+
+    @property
+    def referencia(self) -> float:  # 0..1
+        gira = self.regs[P_CONTROL] & (BIT_HABILITA_RAMPA | BIT_HABILITA_GENERAL) == BIT_HABILITA_RAMPA | BIT_HABILITA_GENERAL
+        return self.regs[P_REF_SERIE] / REF_100 if gira else 0.0
 
     def _avanzar(self) -> None:
         ahora = time.monotonic()
@@ -159,6 +164,9 @@ class VariadorSimulado:
     def escribir(self, registro: int, crudo: int) -> None:
         with self._lock:
             self._avanzar()
+            if registro in (P_CONTROL, P_REF_SERIE):
+                self.regs[registro] = crudo & 0xFFFF
+                return
             if registro not in POR_NUMERO:
                 raise ErrorVariador(EXCEPCIONES[2])
             if not POR_NUMERO[registro].escribir:
