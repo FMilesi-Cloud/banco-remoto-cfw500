@@ -1,31 +1,73 @@
 ﻿# Actualiza esta carpeta a la última versión del repositorio de GitHub (rama main). Doble clic en ACTUALIZAR.cmd.
 # No toca la configuración (.env) ni las grabaciones. Si el banco estaba andando, lo apaga y lo vuelve a abrir.
+# Si la PC no tiene Git lo instala (winget), y si la carpeta vino en un ZIP la convierte en un clon del repositorio.
 param([string]$Rama = "main")
 
 $ErrorActionPreference = "Continue"  # git escribe avisos en stderr: los errores se miran por el código de salida
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $Raiz = $PSScriptRoot
 $Python = Join-Path $Raiz ".venv\Scripts\python.exe"
+$Repo = "https://github.com/FMilesi-Cloud/banco-remoto-cfw500.git"
 
 function Paso([string]$t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Fallar([string]$t) { Write-Host "`nNO SE ACTUALIZÓ: $t" -ForegroundColor Red; exit 1 }
 # safe.directory: por si la carpeta quedó a nombre de otro usuario de Windows.
 function G { & git.exe -c "safe.directory=$($Raiz.Replace('\', '/'))" -C $Raiz @args }
 
-if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { Fallar "no está instalado git (git-scm.com)." }
-if (-not (Test-Path (Join-Path $Raiz ".git"))) {
-    Fallar "esta carpeta no es un clon del repositorio. Instalarla con: git clone https://github.com/FMilesi-Cloud/banco-remoto-cfw500.git"
+function Instalar-Git {
+    Paso "Instalando Git (no está en esta PC)"
+    if (-not (Get-Command winget.exe -ErrorAction SilentlyContinue)) {
+        Fallar "falta Git y esta PC no tiene winget para instalarlo solo. Instalarlo desde https://git-scm.com/download/win y volver a abrir ACTUALIZAR.cmd."
+    }
+    Write-Host "Puede aparecer una ventana de Windows pidiendo permiso de administrador: aceptarla."
+    winget install --id Git.Git -e --source winget --silent --accept-source-agreements --accept-package-agreements | Out-Host
+    # Esta ventana no ve el PATH que dejó el instalador: se vuelve a leer y, por las dudas, se suma la carpeta de Git.
+    $env:Path = [Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [Environment]::GetEnvironmentVariable("Path", "User") +
+        ";$env:ProgramFiles\Git\cmd"
+    if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) {
+        Fallar "no se pudo instalar Git. Instalarlo desde https://git-scm.com/download/win y volver a abrir ACTUALIZAR.cmd."
+    }
+    Write-Host "Git instalado: $(git.exe --version)" -ForegroundColor Green
 }
 
+if (-not (Get-Command git.exe -ErrorAction SilentlyContinue)) { Instalar-Git }
+$primeraVez = -not (Test-Path (Join-Path $Raiz ".git"))
+
 Paso "Buscando la versión nueva"
-Write-Host "Instalada: $(G log -1 --format='%h · %ad · %s' --date=format:'%d/%m/%Y %H:%M')"
-$antes = G rev-parse HEAD
+if ($primeraVez) {
+    # La carpeta vino copiada o en un ZIP: se la conecta al repositorio sin borrar nada (.env y grabaciones quedan).
+    Write-Host "Esta carpeta todavía no está conectada al repositorio: se conecta ahora (solo la primera vez)."
+    Write-Host "El repositorio es privado: puede abrirse el navegador para iniciar sesión en GitHub."
+    G init -q
+    G remote add origin $Repo
+} else {
+    Write-Host "Instalada: $(G log -1 --format='%h · %ad · %s' --date=format:'%d/%m/%Y %H:%M')"
+}
 G fetch -q origin $Rama
-if ($LASTEXITCODE -ne 0) { Fallar "no se pudo consultar GitHub (¿hay Internet? ¿sesión de GitHub iniciada en esta PC?)." }
-if ($antes -eq (G rev-parse "origin/$Rama")) { Write-Host "`nYa está en la última versión." -ForegroundColor Green; exit 0 }
-$tocados = G status --porcelain --untracked-files=no
-if ($tocados) { Fallar "hay archivos del programa modificados en esta PC (no se pisan):`n$($tocados -join "`n")" }
-G log --format="  %h  %ad  %s" --date=format:"%d/%m" "$antes..origin/$Rama" | Out-Host
+if ($LASTEXITCODE -ne 0) {
+    if ($primeraVez) { Remove-Item -Recurse -Force (Join-Path $Raiz ".git") }  # para reintentar desde cero
+    Fallar "no se pudo consultar GitHub (¿hay Internet? ¿sesión de GitHub iniciada con una cuenta que vea el repositorio?)."
+}
+if ($primeraVez) {
+    # Los archivos del programa que difieren de GitHub se guardan en una carpeta de respaldo antes de reemplazarlos.
+    G reset -q "origin/$Rama"
+    $distintos = @(G diff --name-only)
+    if ($distintos) {
+        $respaldo = Join-Path $Raiz ("respaldo-" + (Get-Date -Format "yyyyMMdd-HHmm"))
+        foreach ($f in $distintos) {
+            $destino = Join-Path $respaldo $f
+            New-Item -ItemType Directory -Force (Split-Path $destino) | Out-Null
+            Copy-Item (Join-Path $Raiz $f) $destino
+        }
+        Write-Host "Copia de los $($distintos.Count) archivos que se reemplazan en $respaldo"
+    }
+} else {
+    $antes = G rev-parse HEAD
+    if ($antes -eq (G rev-parse "origin/$Rama")) { Write-Host "`nYa está en la última versión." -ForegroundColor Green; exit 0 }
+    $tocados = G status --porcelain --untracked-files=no
+    if ($tocados) { Fallar "hay archivos del programa modificados en esta PC (no se pisan):`n$($tocados -join "`n")" }
+    G log --format="  %h  %ad  %s" --date=format:"%d/%m" "$antes..origin/$Rama" | Out-Host
+}
 
 Paso "Apagando el banco si está andando"
 $andando = @(Get-NetTCPConnection -State Listen -LocalPort 8200 -ErrorAction SilentlyContinue)
@@ -33,11 +75,13 @@ foreach ($c in $andando) { Stop-Process -Id $c.OwningProcess -Force -ErrorAction
 Write-Host $(if ($andando) { "Apagado." } else { "No estaba andando." })
 
 Paso "Bajando el código nuevo"
-G merge -q --ff-only "origin/$Rama"
-if ($LASTEXITCODE -ne 0) { Fallar "no se pudo aplicar la versión nueva (git merge)." }
+if ($primeraVez) { G checkout -q -- . } else { G merge -q --ff-only "origin/$Rama" }
+if ($LASTEXITCODE -ne 0) { Fallar "no se pudo aplicar la versión nueva (git)." }
 if (Test-Path $Python) {
     & $Python -m pip install -q --disable-pip-version-check -r (Join-Path $Raiz "requirements.txt")
-    if ($LASTEXITCODE -ne 0) { Fallar "falló la instalación de dependencias. Para volver atrás: git reset --hard $antes" }
+    if ($LASTEXITCODE -ne 0) {
+        Fallar "falló la instalación de dependencias.$(if (-not $primeraVez) { " Para volver atrás: git reset --hard $antes" })"
+    }
 }
 # Opciones nuevas en .env.example que el .env de esta PC no tiene (se usa el valor por defecto).
 $archEnv = Join-Path $Raiz ".env"
