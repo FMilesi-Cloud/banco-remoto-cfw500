@@ -154,9 +154,11 @@ def test_leer_catalogo_con_respuestas_parciales(tmp_path, monkeypatch):
         assert parametros[100]["valor"] == 5
 
         falso.mudo = True
+        inicio = len(falso.tramas)
         respuesta = c.get("/api/parametros")
         assert respuesta.status_code == 503
         assert "no responde en COM7" in respuesta.json()["detail"]
+        assert not any(trama[1:4] == bytes([3, 0, 4]) for trama in falso.tramas[inicio:])
 
 
 def test_tablero_manda_el_variador_por_modbus(tmp_path, monkeypatch):
