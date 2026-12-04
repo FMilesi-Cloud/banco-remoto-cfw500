@@ -236,17 +236,27 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         resultado = []
         primer_error_serie = None
         hubo_respuesta = False
-        for par in CATALOGO:
+        fallos_seguidos = 0
+        for indice, par in enumerate(CATALOGO):
             try:
                 crudo = variador.leer(par.p)
             except SinComunicacion as e:
                 if primer_error_serie is None:
                     primer_error_serie = e
                 resultado.append(describir(par, par.p, error=str(e)))
+                fallos_seguidos += 1
+                if fallos_seguidos >= 3:
+                    resultado.extend(
+                        describir(pendiente, pendiente.p, error="Lectura interrumpida por fallos consecutivos de comunicación")
+                        for pendiente in CATALOGO[indice + 1:]
+                    )
+                    break
             except ErrorVariador as e:
+                fallos_seguidos = 0
                 hubo_respuesta = True
                 resultado.append(describir(par, par.p, error=str(e)))
             else:
+                fallos_seguidos = 0
                 hubo_respuesta = True
                 resultado.append(describir(par, par.p, crudo))
         if not hubo_respuesta and primer_error_serie is not None:

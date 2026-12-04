@@ -126,7 +126,8 @@ function mostrarEstado(e) {
   ev.className = `pill ${e.estado_variador === "Falla" ? "pill-off" : e.estado_variador === "En marcha" ? "pill-ok" : ""}`;
   const vivo = st.wsAbierto && e.recibiendo_datos;
   Tablero.datos({ vivo, salidas: e.salidas });
-  $("param-enlace").textContent = vivo ? "✓ Conectado" : "✗ Sin conexión";
+  $("param-enlace").textContent = vivo ? "✓ Telemetría en vivo" : "✗ Sin telemetría en vivo";
+  $("param-enlace").title = e.error || "";
   $("param-enlace").classList.toggle("caida", !vivo);
   // Tablero: con el simulador maneja el motor simulado; con Modbus, avisa si el variador rechaza el mando.
   const modo = $("tablero-modo");
@@ -392,5 +393,5 @@ if ($("logo").complete && !$("logo").naturalWidth) sinLogo();
   Tablero.iniciar($("tablero"), (texto) => mensaje(texto, true));
   conectar();
   cargarGrabaciones();
-  leerTodo();
+  if (info.fuente === "simulador") leerTodo();
 })();
