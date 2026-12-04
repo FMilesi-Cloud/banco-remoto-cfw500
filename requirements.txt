@@ -1,5 +1,8 @@
 fastapi==0.162.0
 starlette==1.10.0
+# Lo instala FastAPI. Desde 1.46 avisa "opentelemetry._logs is deprecated" (el aviso de logger al arrancar):
+# fijado en 1.45.3 hasta que FastAPI use opentelemetry.logs.
+opentelemetry-api==1.45.3
 uvicorn[standard]==0.54.0
 pydantic-settings==2.16.2
 pyserial==3.5
