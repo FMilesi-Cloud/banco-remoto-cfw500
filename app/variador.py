@@ -65,6 +65,10 @@ class VariadorModbus:
                                                   stopbits=bits_parada, timeout=timeout_s)
         self._ser = None
         self._lock = threading.Lock()
+        # Modbus RTU separa tramas por 3,5 caracteres (1,75 ms por encima de 19200 baud).
+        bits_por_caracter = 1 + 8 + (paridad != "N") + bits_parada
+        self._silencio_s = 0.00175 if baudios > 19200 else 3.5 * bits_por_caracter / baudios
+        self._proximo_pedido = 0.0
 
     def leer(self, registro: int) -> int:
         r = self._pedir(bytes([3]) + registro.to_bytes(2, "big") + (1).to_bytes(2, "big"), 7)
@@ -96,6 +100,9 @@ class VariadorModbus:
             try:
                 if self._ser is None:
                     self._ser = self._abrir_puerto()
+                espera = self._proximo_pedido - time.monotonic()
+                if espera > 0:
+                    time.sleep(espera)
                 self._ser.reset_input_buffer()
                 self._ser.write(trama)
                 # Primero 5 bytes: si es una excepción (parámetro que no existe) ya está completa y no se espera el
@@ -107,6 +114,8 @@ class VariadorModbus:
                 self.cerrar_sin_lock()
                 raise SinComunicacion(f"no se pudo abrir {self.descripcion.split()[0]} (¿lo tiene abierto otro programa, "
                                       f"como VS Code, SuperDrive o WPS? puertos de esta PC: {puertos_serie()}): {e}") from e
+            finally:
+                self._proximo_pedido = time.monotonic() + self._silencio_s
         # Respuesta de excepción: dirección, función + 0x80, código, CRC (5 bytes).
         if len(r) >= 5 and r[1] == pdu[0] | 0x80 and crc16(r[:5]) == 0:
             raise ErrorVariador(EXCEPCIONES.get(r[2], f"excepción Modbus {r[2]}"))

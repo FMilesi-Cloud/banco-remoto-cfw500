@@ -60,6 +60,28 @@ def test_modbus_lee_y_escribe():
     assert POR_NUMERO[9].a_valor(v.leer(9)) == -1.0  # torque con signo, 1 decimal
 
 
+def test_modbus_respeta_el_silencio_entre_tramas():
+    silencio = 3.5 * 11 / 19200
+
+    class PuertoConSilencio(CFW500Falso):
+        fin_respuesta = None
+
+        def write(self, trama):
+            if self.fin_respuesta is not None:
+                assert time.monotonic() - self.fin_respuesta >= silencio
+            super().write(trama)
+
+        def read(self, n):
+            datos = super().read(n)
+            if not self.resp:
+                self.fin_respuesta = time.monotonic()
+            return datos
+
+    v = modbus(PuertoConSilencio({1: 12, 2: 34}))
+    assert v.leer(1) == 12
+    assert v.leer(2) == 34
+
+
 def test_modbus_errores():
     with pytest.raises(ErrorVariador, match="no existe") as e:
         modbus(CFW500Falso({})).leer(777)
