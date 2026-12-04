@@ -1,5 +1,5 @@
 # Corre los tests en cada subida y en cada pull request. Resultado en la pestaña Actions (✓ / ✗).
-# Antes de pasar main a la rama laboratorio, esto tiene que estar en verde.
+# Antes de sacar una release (lo que instala la PC del banco), esto tiene que estar en verde.
 name: tests
 
 on:

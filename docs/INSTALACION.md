@@ -6,7 +6,8 @@ Paso a paso para dejar el banco funcionando en la PC (MiniPC) que está conectad
 
 1. Instalar Python 3.11 o más nuevo (python.org, marcando "Add python.exe to PATH").
 2. Clonar el repositorio con Git (es privado: la primera vez pide iniciar sesión en GitHub):
-   `git clone -b laboratorio https://github.com/LaboratorioRemotoBanco/ExperienciaRemotaBanco.git`. **Si la PC no tiene Git**, alcanza con
+   `git clone https://github.com/LaboratorioRemotoBanco/ExperienciaRemotaBanco.git` y después `ACTUALIZAR.cmd` (deja
+   la última release). **Si la PC no tiene Git**, alcanza con
    bajar el ZIP del repositorio, descomprimirlo y hacer doble clic en `ACTUALIZAR.cmd`: instala Git y deja la
    carpeta conectada al repositorio (ver "6. Actualizar").
 3. Doble clic en `INICIAR.cmd`. La primera vez crea el entorno e instala lo necesario (unos minutos) y crea `.env`.
@@ -103,7 +104,7 @@ corta sola a las 2 horas (`BANCO_MAX_GRABACION_S`). Formato `excel_ar` (`;` y co
 
 ## 6. Actualizar
 
-Doble clic en **`ACTUALIZAR.cmd`**: baja la versión de la rama **`laboratorio`** del repositorio, instala las dependencias
+Doble clic en **`ACTUALIZAR.cmd`**: instala la **última release** del repositorio, instala las dependencias
 nuevas y avisa si hay opciones nuevas en `.env.example`. No toca `.env` ni las grabaciones. Si el banco estaba
 andando, lo apaga y vuelve a abrir `INICIAR.cmd`. Si hay archivos del programa modificados en la PC, no actualiza
 (para no pisarlos).
@@ -115,17 +116,19 @@ andando, lo apaga y vuelve a abrir `INICIAR.cmd`. Si hay archivos del programa m
   difieren de GitHub se copian antes a `respaldo-AAAAMMDD-HHMM\` y se reemplazan; `.env` y las grabaciones no se
   tocan.
 
-### Ramas: `main` y `laboratorio`
+### Versiones: `main` y releases
 
-- **`main`**: donde se desarrolla (Diego, Codex, quien sea). Puede tener cosas a medio probar.
-- **`laboratorio`**: lo que instala la PC del banco. Solo se pasa ahí lo que ya se probó, porque ese código mueve
-  el motor.
+- **`main`**: donde se sube todo lo que se desarrolla (Diego, Codex, quien sea).
+- **Releases** (`v1.0.0`, `v1.1.0`...): las versiones probadas. La PC del banco instala **solo la última release**,
+  porque ese código mueve el motor.
 - En cada subida, GitHub corre los tests solo (pestaña **Actions** del repositorio: ✓ verde o ✗ roja).
 
-Para pasar `main` al laboratorio: en GitHub, **Pull requests → New pull request**, base `laboratorio` ← compare
-`main`, revisar que el ✓ de los tests esté en verde y **Merge**. Después, en la PC del laboratorio, `ACTUALIZAR.cmd`.
-(El plan gratis de GitHub no deja bloquear la rama: es una regla de trabajo, no un candado. Con GitHub Team se
-puede exigir que solo cambie por pull request con los tests en verde.)
+Para sacar una versión nueva: en GitHub, **Releases → Draft a new release**, en *Choose a tag* escribir la versión
+nueva (`v1.1.0`) con target `main`, revisar que el último ✓ de Actions esté en verde, contar qué cambió y
+**Publish release**. Después, en la PC del laboratorio, `ACTUALIZAR.cmd`.
+
+- Volver a una versión anterior: `ACTUALIZAR.cmd v1.0.0`.
+- Probar lo último de `main` sin release: `ACTUALIZAR.cmd main` (y después `ACTUALIZAR.cmd` para volver a la release).
 
 ## Pendiente
 

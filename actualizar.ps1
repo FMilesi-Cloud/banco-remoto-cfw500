@@ -1,8 +1,9 @@
-﻿# Deja esta carpeta en la versión de la rama `laboratorio` del repositorio de GitHub. Doble clic en ACTUALIZAR.cmd.
-# En `main` se desarrolla; a `laboratorio` pasa solo lo que ya se probó (ver docs/INSTALACION.md, "Actualizar").
+﻿# Deja esta carpeta en la última release (versión publicada en GitHub, tag v1.2.3). Doble clic en ACTUALIZAR.cmd.
+# En main se desarrolla; la PC del banco instala solo releases (ver docs/INSTALACION.md, "Actualizar").
+# ACTUALIZAR.cmd v1.0.0 = esa versión;  ACTUALIZAR.cmd main = lo último de main, para probar.
 # No toca la configuración (.env) ni las grabaciones. Si el banco estaba andando, lo apaga y lo vuelve a abrir.
 # Si la PC no tiene Git lo instala (winget), y si la carpeta vino en un ZIP la convierte en un clon del repositorio.
-param([string]$Rama = "laboratorio")
+param([string]$Version = "")
 
 $ErrorActionPreference = "Continue"  # git escribe avisos en stderr: los errores se miran por el código de salida
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
@@ -42,17 +43,22 @@ if ($primeraVez) {
     G init -q
     G remote add origin $Repo
 } else {
-    Write-Host "Instalada: $(G log -1 --format='%h · %ad · %s' --date=format:'%d/%m/%Y %H:%M')"
+    Write-Host "Instalada: $(G describe --tags --always) · $(G log -1 --format='%ad · %s' --date=format:'%d/%m/%Y')"
 }
 G remote set-url origin $Repo  # las PCs instaladas desde el repositorio viejo pasan solas al nuevo
-G fetch -q origin $Rama
+G fetch -q --tags --force origin main
 if ($LASTEXITCODE -ne 0) {
     if ($primeraVez) { Remove-Item -Recurse -Force (Join-Path $Raiz ".git") }  # para reintentar desde cero
     Fallar "no se pudo consultar GitHub (¿hay Internet? ¿sesión de GitHub iniciada con una cuenta que vea el repositorio?)."
 }
+if (-not $Version) { $Version = @(G tag -l "v*" --sort=-v:refname)[0] }
+if (-not $Version) { Write-Host "Todavía no hay ninguna release: se usa lo último de main."; $Version = "main" }
+$Destino = if ($Version -eq "main") { "origin/main" } else { "refs/tags/$Version" }
+if (-not (G rev-parse -q --verify "$Destino^{commit}")) { Fallar "no existe la versión '$Version' en GitHub." }
+Write-Host "Versión a instalar: $Version"
 if ($primeraVez) {
     # Los archivos del programa que difieren de GitHub se guardan en una carpeta de respaldo antes de reemplazarlos.
-    G reset -q "origin/$Rama"
+    G reset -q $Destino
     $distintos = @(G diff --name-only)
     if ($distintos) {
         $respaldo = Join-Path $Raiz ("respaldo-" + (Get-Date -Format "yyyyMMdd-HHmm"))
@@ -65,10 +71,10 @@ if ($primeraVez) {
     }
 } else {
     $antes = G rev-parse HEAD
-    if ($antes -eq (G rev-parse "origin/$Rama")) { Write-Host "`nYa está en la última versión." -ForegroundColor Green; exit 0 }
+    if ($antes -eq (G rev-parse "$Destino^{commit}")) { Write-Host "`nYa está en $Version." -ForegroundColor Green; exit 0 }
     $tocados = G status --porcelain --untracked-files=no
     if ($tocados) { Fallar "hay archivos del programa modificados en esta PC (no se pisan):`n$($tocados -join "`n")" }
-    G log --format="  %h  %ad  %s" --date=format:"%d/%m" "$antes..origin/$Rama" | Out-Host
+    G log --format="  %h  %ad  %s" --date=format:"%d/%m" "$antes..$Destino" | Out-Host
 }
 
 Paso "Apagando el banco si está andando"
@@ -77,9 +83,9 @@ foreach ($c in $andando) { Stop-Process -Id $c.OwningProcess -Force -ErrorAction
 Write-Host $(if ($andando) { "Apagado." } else { "No estaba andando." })
 
 Paso "Bajando el código nuevo"
-# Queda exactamente lo de la rama, aunque la carpeta se haya clonado de main (los cambios locales ya se frenaron arriba).
+# Queda exactamente esa versión (los cambios locales ya se frenaron arriba). "detached HEAD" es lo esperado.
 if ($primeraVez) { G checkout -q -- . }
-G checkout -q -B $Rama "origin/$Rama"
+G -c advice.detachedHead=false checkout -q --detach $Destino
 if ($LASTEXITCODE -ne 0) { Fallar "no se pudo aplicar la versión nueva (git)." }
 if (Test-Path $Python) {
     & $Python -m pip install -q --disable-pip-version-check -r (Join-Path $Raiz "requirements.txt")
@@ -96,5 +102,5 @@ if (Test-Path $archEnv) {
 }
 
 if ($andando) { Start-Process (Join-Path $Raiz "INICIAR.cmd") -WorkingDirectory $Raiz; Write-Host "Se volvió a abrir INICIAR.cmd." }
-Write-Host "`nACTUALIZADO: $(G log -1 --format='%h · %ad · %s' --date=format:'%d/%m/%Y %H:%M')" -ForegroundColor Green
+Write-Host "`nACTUALIZADO a ${Version}: $(G log -1 --format='%h · %ad · %s' --date=format:'%d/%m/%Y %H:%M')" -ForegroundColor Green
 exit 0
