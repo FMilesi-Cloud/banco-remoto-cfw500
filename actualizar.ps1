@@ -1,7 +1,8 @@
-﻿# Actualiza esta carpeta a la última versión del repositorio de GitHub (rama main). Doble clic en ACTUALIZAR.cmd.
+﻿# Deja esta carpeta en la versión de la rama `laboratorio` del repositorio de GitHub. Doble clic en ACTUALIZAR.cmd.
+# En `main` se desarrolla; a `laboratorio` pasa solo lo que ya se probó (ver docs/INSTALACION.md, "Actualizar").
 # No toca la configuración (.env) ni las grabaciones. Si el banco estaba andando, lo apaga y lo vuelve a abrir.
 # Si la PC no tiene Git lo instala (winget), y si la carpeta vino en un ZIP la convierte en un clon del repositorio.
-param([string]$Rama = "main")
+param([string]$Rama = "laboratorio")
 
 $ErrorActionPreference = "Continue"  # git escribe avisos en stderr: los errores se miran por el código de salida
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
@@ -76,7 +77,9 @@ foreach ($c in $andando) { Stop-Process -Id $c.OwningProcess -Force -ErrorAction
 Write-Host $(if ($andando) { "Apagado." } else { "No estaba andando." })
 
 Paso "Bajando el código nuevo"
-if ($primeraVez) { G checkout -q -- . } else { G merge -q --ff-only "origin/$Rama" }
+# Queda exactamente lo de la rama, aunque la carpeta se haya clonado de main (los cambios locales ya se frenaron arriba).
+if ($primeraVez) { G checkout -q -- . }
+G checkout -q -B $Rama "origin/$Rama"
 if ($LASTEXITCODE -ne 0) { Fallar "no se pudo aplicar la versión nueva (git)." }
 if (Test-Path $Python) {
     & $Python -m pip install -q --disable-pip-version-check -r (Join-Path $Raiz "requirements.txt")

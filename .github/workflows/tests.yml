@@ -1,0 +1,20 @@
+# Corre los tests en cada subida y en cada pull request. Resultado en la pestaña Actions (✓ / ✗).
+# Antes de pasar main a la rama laboratorio, esto tiene que estar en verde.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: windows-latest  # como la PC del laboratorio
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m pytest -q -W error
