@@ -9,7 +9,7 @@ $ErrorActionPreference = "Continue"  # git escribe avisos en stderr: los errores
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $Raiz = $PSScriptRoot
 $Python = Join-Path $Raiz ".venv\Scripts\python.exe"
-$Repo = "https://github.com/LaboratorioRemotoBanco/ExperienciaRemotaBanco.git"  # desde 12/2026 en la organización (antes FMilesi-Cloud/banco-remoto-cfw500)
+$Repo = "https://github.com/FMilesi-Cloud/banco-remoto-cfw500.git"  # las PCs que quedaron apuntando a LaboratorioRemotoBanco vuelven solas acá
 
 function Paso([string]$t) { Write-Host "`n== $t" -ForegroundColor Cyan }
 function Fallar([string]$t) { Write-Host "`nNO SE ACTUALIZÓ: $t" -ForegroundColor Red; exit 1 }
