@@ -7,6 +7,7 @@ mismo puerto serie, de a un pedido por vez.
 
 from __future__ import annotations
 
+import logging
 import random
 import threading
 import time
@@ -15,6 +16,10 @@ import serial
 from serial.tools.list_ports import comports
 
 from .parametros import BIT_HABILITA_GENERAL, BIT_HABILITA_RAMPA, P_CONTROL, P_REF_SERIE, POR_NUMERO, REF_100
+
+log = logging.getLogger(__name__)
+
+INTENTOS = 3  # como pymodbus en los scripts del laboratorio: un pedido perdido por ruido no corta la lectura
 
 EXCEPCIONES = {
     1: "función no soportada",
@@ -73,6 +78,19 @@ class VariadorModbus:
             raise SinComunicacion("el variador respondió otra cosa")
 
     def _pedir(self, pdu: bytes, largo: int) -> bytes:
+        """Reintenta si no hay respuesta o llega corrupta (leer o escribir un registro se puede repetir sin efecto).
+        Los reintentos quedan en el log: si aparecen seguido, el enlace RS485 está flojo (terminación, A/B, masa)."""
+        for intento in range(1, INTENTOS + 1):
+            try:
+                return self._pedir_una_vez(pdu, largo)
+            except SinComunicacion as e:
+                if intento == INTENTOS or self._ser is None:  # el puerto no abre: insistir no sirve
+                    raise
+                log.warning("Reintento %d en %s (registro %d): %s", intento, self.descripcion,
+                            int.from_bytes(pdu[1:3], "big"), e)
+        raise AssertionError("inalcanzable")
+
+    def _pedir_una_vez(self, pdu: bytes, largo: int) -> bytes:
         trama = con_crc(bytes([self.direccion]) + pdu)
         with self._lock:
             try:

@@ -74,8 +74,22 @@ def test_modbus_errores():
     with pytest.raises(ErrorVariador):
         modbus(c).leer(30)
     assert c.pedidos == [5]
+    mudo = CFW500Falso({2: 0}, mudo=True)
     with pytest.raises(SinComunicacion, match="no responde en COM9 a 19200 8E1, ID 1"):
-        modbus(CFW500Falso({2: 0}, mudo=True)).leer(2)
+        modbus(mudo).leer(2)
+    assert len(mudo.tramas) == 3  # reintentó antes de rendirse
+
+
+def test_modbus_reintenta_si_se_pierde_una_respuesta():
+    """Enlace flojo: un pedido sin respuesta no corta la lectura (como pymodbus en los scripts)."""
+    class Flojo(CFW500Falso):
+        perdidas = 2
+        def write(self, trama):
+            super().write(trama)
+            if self.perdidas:
+                self.perdidas -= 1
+                self.resp = b""
+    assert modbus(Flojo({23: 7})).leer(23) == 7
 
 
 def test_botones_mandan_lo_mismo_que_los_scripts_del_laboratorio(tmp_path, monkeypatch):
