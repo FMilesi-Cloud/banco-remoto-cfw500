@@ -39,7 +39,6 @@ Paso "Buscando la versión nueva"
 if ($primeraVez) {
     # La carpeta vino copiada o en un ZIP: se la conecta al repositorio sin borrar nada (.env y grabaciones quedan).
     Write-Host "Esta carpeta todavía no está conectada al repositorio: se conecta ahora (solo la primera vez)."
-    Write-Host "El repositorio es privado: puede abrirse el navegador para iniciar sesión en GitHub."
     G init -q
     G remote add origin $Repo
 } else {
@@ -49,9 +48,13 @@ G remote set-url origin $Repo  # las PCs instaladas desde el repositorio viejo p
 G fetch -q --tags --force origin main
 if ($LASTEXITCODE -ne 0) {
     if ($primeraVez) { Remove-Item -Recurse -Force (Join-Path $Raiz ".git") }  # para reintentar desde cero
-    Fallar "no se pudo consultar GitHub (¿hay Internet? ¿sesión de GitHub iniciada con una cuenta que vea el repositorio?)."
+    Fallar "no se pudo consultar GitHub (¿hay Internet?)."
 }
-if (-not $Version) { $Version = @(G tag -l "v*" --sort=-v:refname)[0] }
+if (-not $Version) {
+    # La última release publicada (no un tag suelto ni un borrador). Sin acceso a la API, el tag más nuevo.
+    try { $Version = (Invoke-RestMethod "https://api.github.com/repos/FMilesi-Cloud/banco-remoto-cfw500/releases/latest" -UseBasicParsing -TimeoutSec 15).tag_name }
+    catch { $Version = @(G tag -l "v*" --sort=-v:refname)[0] }
+}
 if (-not $Version) { Write-Host "Todavía no hay ninguna release: se usa lo último de main."; $Version = "main" }
 $Destino = if ($Version -eq "main") { "origin/main" } else { "refs/tags/$Version" }
 if (-not (G rev-parse -q --verify "$Destino^{commit}")) { Fallar "no existe la versión '$Version' en GitHub." }

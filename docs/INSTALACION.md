@@ -5,7 +5,7 @@ Paso a paso para dejar el banco funcionando en la PC (MiniPC) que está conectad
 ## 1. Programa
 
 1. Instalar Python 3.11 o más nuevo (python.org, marcando "Add python.exe to PATH").
-2. Clonar el repositorio con Git (es privado: la primera vez pide iniciar sesión en GitHub):
+2. Clonar el repositorio con Git:
    `git clone https://github.com/FMilesi-Cloud/banco-remoto-cfw500.git` y después `ACTUALIZAR.cmd` (deja
    la última release). **Si la PC no tiene Git**, alcanza con
    bajar el ZIP del repositorio, descomprimirlo y hacer doble clic en `ACTUALIZAR.cmd`: instala Git y deja la
@@ -111,21 +111,18 @@ andando, lo apaga y vuelve a abrir `INICIAR.cmd`. Si hay archivos del programa m
 
 - **Sin Git en la PC:** lo instala con `winget` (Windows puede pedir permiso de administrador). Si la PC no tiene
   winget, avisa y hay que instalar Git a mano desde https://git-scm.com/download/win.
-- **Carpeta copiada o bajada en ZIP** (sin `.git`): la primera vez la conecta al repositorio. GitHub puede abrir el
-  navegador para iniciar sesión con una cuenta que vea el repositorio privado. Los archivos del programa que
+- **Carpeta copiada o bajada en ZIP** (sin `.git`): la primera vez la conecta al repositorio. Los archivos del programa que
   difieren de GitHub se copian antes a `respaldo-AAAAMMDD-HHMM\` y se reemplazan; `.env` y las grabaciones no se
   tocan.
 
 ### Versiones: `main` y releases
 
-- **`main`**: donde se sube todo lo que se desarrolla (Diego, Codex, quien sea).
-- **Releases** (`v1.0.0`, `v1.1.0`...): las versiones probadas. La PC del banco instala **solo la última release**,
-  porque ese código mueve el motor.
-- En cada subida, GitHub corre los tests solo (pestaña **Actions** del repositorio: ✓ verde o ✗ roja).
+- **`main`**: lo que se desarrolla. Todo entra por pull request, con los tests de GitHub Actions en ✓.
+- **Releases** (`v1.0.0`, `v1.1.0`...): las versiones probadas. La PC del banco instala **solo la última release
+  publicada**, porque ese código mueve el motor. Qué trae cada una: [`CHANGELOG.md`](../CHANGELOG.md).
 
-Para sacar una versión nueva: en GitHub, **Releases → Draft a new release**, en *Choose a tag* escribir la versión
-nueva (`v1.1.0`) con target `main`, revisar que el último ✓ de Actions esté en verde, contar qué cambió y
-**Publish release**. Después, en la PC del laboratorio, `ACTUALIZAR.cmd`.
+Cómo se hace un cambio y se saca una release: [`AGENTS.md`](../AGENTS.md). En la PC del laboratorio después solo
+hace falta `ACTUALIZAR.cmd`.
 
 - Volver a una versión anterior: `ACTUALIZAR.cmd v1.0.0`.
 - Probar lo último de `main` sin release: `ACTUALIZAR.cmd main` (y después `ACTUALIZAR.cmd` para volver a la release).
