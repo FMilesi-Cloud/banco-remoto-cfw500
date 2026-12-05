@@ -150,7 +150,7 @@ class VariadorSimulado:
         self._lock = threading.Lock()
         # Lo que el variador guarda (configuración); el resto son lecturas que se calculan.
         self.regs = {par.p: par.a_crudo(par.defecto or 0) for par in POR_NUMERO.values()
-                     if not par.grafico and par.p not in (6, 12, 13, 48, 49)}
+                     if not par.grafico and par.p not in (6, 13, 48, 49)}
         self.regs[P_CONTROL] = self.regs[P_REF_SERIE] = 0  # los escribe el servidor desde el tablero
         self.rpm = 0.0
         self.acel = 0.0
@@ -186,16 +186,11 @@ class VariadorSimulado:
             1: ref,
             2: max(self.rpm + random.gauss(0, 2), 0) if girando else 0,
             3: corriente,
-            4: 537 + random.gauss(0, 1),
             5: frec,
             6: 1 if girando or ref > 0 else 0,
             7: tension,
             9: torque,
-            10: 3 ** 0.5 * tension * corriente * 0.8 / 1000,
-            11: 0.8 if girando else 0,
-            30: 35 + corriente * 4,
-            37: 0,
-            12: 0, 48: 0, 49: 0,
+            48: 0, 49: 0,
             13: 1 if girando else 0,  # DO1 como "motor girando"; los testigos del tablero muestran las salidas
         }
         return valores[p]

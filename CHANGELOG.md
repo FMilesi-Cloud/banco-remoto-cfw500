@@ -4,6 +4,13 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+- Menos parámetros: en vivo quedan referencia, velocidad, corriente, frecuencia, tensión de salida y torque (salen
+  bus CC, potencia, cos φ, temperatura de los IGBT y sobrecarga, también del CSV). «Leer del variador» muestra solo
+  estado, alarma, falla, datos del motor y lo que se puede cambiar. Cualquier otro se lee con «Leer otro parámetro».
+- Se pueden cambiar solo las rampas (2 a 30 s) y las velocidades mínima (0 a 600 rpm) y máxima (600 a 1500 rpm),
+  además de la contraseña P0000. Ya no se pueden escribir P0121, el origen de comandos (P0220-P0227) ni las funciones
+  de las entradas digitales (P0263-P0266): sacaban el mando de la página y anulaban las paradas automáticas.
+
 ## [v1.1.0] - 2026-12-04
 
 - Modbus: pausa ajustable entre pedidos (`BANCO_PAUSA_S`, 20 ms por defecto), porque el CFW500 deja de contestar

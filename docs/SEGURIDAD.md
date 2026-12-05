@@ -2,20 +2,22 @@
 
 ## Qué parámetros se pueden escribir
 
-La lista está en [`app/parametros.py`](../app/parametros.py). **Criterio: nada que pueda dañar el variador o el
-motor.** La página solo escribe los que tienen `escribir=True` y dentro de su rango; el servidor rechaza el resto
+La lista está en [`app/parametros.py`](../app/parametros.py). **Criterio: solo lo que no puede romper el motor, el
+variador ni la instalación, y en rangos que tampoco.** La página solo escribe los que tienen `escribir=True` y dentro de su rango; el servidor rechaza el resto
 aunque alguien arme el pedido a mano. El variador además valida su propio rango y rechaza cambios que solo se
 permiten con el motor parado.
 
 | Parámetros | Se pueden escribir | Por qué |
 |---|---|---|
-| P0100, P0101 rampas de aceleración y desaceleración | Sí, de 1 a 60 s | Más cortas dan picos de corriente y, al frenar, sobretensión en el bus (no hay resistencia de frenado). |
-| P0121, P0133, P0134 velocidades | Sí, hasta 1500 rpm | Es la velocidad sincrónica del motor de 4 polos a 50 Hz: sin sobrevelocidad (`VEL_MAX`). |
-| P0220-P0227 origen de comandos y referencia | Sí | Cambian quién manda (HMI, entradas, potenciómetro), no le exigen nada al equipo. |
-| P0263-P0266 funciones de DI1-DI4 | Sí | Ídem. |
-| P0000 contraseña | Sí | Habilita cambios desde la HMI; la página igual solo escribe los de esta lista. |
-| P0400-P0403 datos del motor, P0202 tipo de control | **No, solo lectura** | La protección por sobrecarga del motor se calcula con ellos; mal cargados, el motor se puede recalentar sin que el variador lo detecte. |
-| Corriente máxima (P0135), protecciones (P0156-P0159), carga de fábrica (P0204), tensión de red (P0296), frecuencia de conmutación (P0297) | **No están en la lista** | Pueden dañar el equipo o dejarlo desprotegido. |
+| P0100, P0101 rampas de aceleración y desaceleración | Sí, de 2 a 30 s | Más cortas dan picos de corriente, golpes en el acople y, al frenar, sobretensión en el bus (no hay resistencia de frenado). |
+| P0133 velocidad mínima | Sí, de 0 a 600 rpm | No puede quedar por encima de la máxima. |
+| P0134 velocidad máxima | Sí, de 600 a 1500 rpm | 1500 rpm es la sincrónica del motor de 4 polos a 50 Hz: sin sobrevelocidad (`VEL_MAX`). |
+| P0000 contraseña | Sí | Solo desbloquea cambios; la página igual escribe nada más que los de esta lista. |
+| P0400-P0404 datos del motor (tensión, corriente, velocidad, frecuencia y potencia nominales), P0202 tipo de control | **No** | La protección por sobrecarga del motor se calcula con ellos; mal cargados, el motor se recalienta sin que el variador lo detecte. |
+| P0220-P0227 origen de comandos y referencia, P0263-P0266 funciones de DI1-DI4 | **No** | Sacan el mando de la página: el motor podría arrancar desde una llave física o la HMI, y dejarían de andar las paradas automáticas (página cerrada, programa apagado, watchdog). |
+| Corriente máxima (P0135), protecciones (P0156-P0159), carga de fábrica (P0204), contraseña (P0200), tensión de red (P0296), frecuencia de conmutación (P0297), comunicación serie (P0308-P0316) | **No** | Pueden dañar el equipo, dejarlo desprotegido o cortar la comunicación. |
+
+Cualquier parámetro se puede **leer** de a uno con "Leer otro parámetro" (leer no cambia nada).
 
 **Antes de usarlo con alumnos,** revisar números, decimales y rangos contra el manual de programación del CFW500 del
 laboratorio (salieron del manual general y pueden variar con la versión de firmware). Para dejar todo en solo
@@ -24,10 +26,8 @@ lectura, poner `escribir=False` en todos.
 Cada escritura queda en el log del programa con el parámetro, el valor y la IP de quien la hizo.
 
 **Restablecer valores de base** (botón del panel de parámetros, pide confirmación): vuelve a escribir el valor
-`defecto` de cada parámetro escribible que lo tiene: hoy rampas (P0100/P0101 = 5 s) y velocidades (P0121 = 90,
-P0133 = 90, P0134 = 1500 rpm). No toca P0000, P0220-P0227 ni P0263-P0266 (no tienen valor de base cargado: si se
-quiere que también vuelvan, poner su `defecto` en `app/parametros.py` con el número de opción del manual). No usa
-la carga de fábrica P0204.
+`defecto` de cada parámetro escribible que lo tiene: hoy rampas (P0100/P0101 = 5 s) y velocidades (P0133 = 90,
+P0134 = 1500 rpm). No toca P0000. No usa la carga de fábrica P0204.
 
 **Aplicar parámetros** aparece recién cuando se leyeron los valores del variador al menos una vez: así nunca se
 escribe sobre valores que no se vieron.
