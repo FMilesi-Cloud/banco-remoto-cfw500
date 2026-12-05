@@ -30,7 +30,7 @@ from .camara import TIPO as TIPO_MJPEG
 from .camara import CamaraUSB
 from .config import Settings
 from .grabador import ErrorGrabacion, Grabador
-from .parametros import (CATALOGO, GRAFICADOS, MAX_PARAMETRO, P_CONTROL, P_REF_SERIE, POR_NUMERO, RESTABLECIBLES,
+from .parametros import (GRAFICADOS, LISTA, MAX_PARAMETRO, P_CONTROL, P_REF_SERIE, POR_NUMERO, RESTABLECIBLES,
                          Parametro,
                          palabra_control, referencia_serie)
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
@@ -238,7 +238,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         primer_error_serie = None
         hubo_respuesta = False
         fallos_seguidos = 0
-        for indice, par in enumerate(CATALOGO):
+        for indice, par in enumerate(LISTA):
             try:
                 crudo = variador.leer(par.p)
             except SinComunicacion as e:
@@ -249,7 +249,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                 if fallos_seguidos >= 3:
                     resultado.extend(
                         describir(pendiente, pendiente.p, error="Lectura interrumpida por fallos consecutivos de comunicación")
-                        for pendiente in CATALOGO[indice + 1:]
+                        for pendiente in LISTA[indice + 1:]
                     )
                     break
             except ErrorVariador as e:

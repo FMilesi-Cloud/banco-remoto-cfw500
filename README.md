@@ -6,11 +6,11 @@ Página web para hacer la práctica de programación de variadores con el banco 
 navegador (PC o celular), sin instalar nada y sin acceso a la computadora del laboratorio. Un solo programa sirve
 todo:
 
-- **Variables del variador en vivo:** las que mide el propio CFW500 (P0001 referencia, P0002 velocidad, P0003
-  corriente, P0004 bus CC, P0005 frecuencia, P0007 tensión de salida, P0009 torque) y la telemetría que calcula
-  (P0010 potencia, P0011 cos φ, P0030 temperatura de los IGBT, P0037 sobrecarga del motor), con gráficos y CSV.
-- **Parámetros del variador:** leerlos y escribir los de configuración, con un botón "Aplicar parámetros". Solo se
-  pueden escribir los que no pueden dañar el variador ni el motor (ver [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md)).
+- **Variables del variador en vivo:** P0001 referencia, P0002 velocidad, P0003 corriente, P0005 frecuencia,
+  P0007 tensión de salida y P0009 torque, con gráficos y CSV.
+- **Parámetros del variador:** una lista corta (estado, falla, datos del motor y lo que se puede cambiar) y "Leer
+  otro parámetro" para cualquier otro. Se pueden escribir solo las rampas y las velocidades mínima y máxima, en
+  rangos que no rompen nada (ver [`docs/SEGURIDAD.md`](docs/SEGURIDAD.md)).
 - **Grabación CSV** con descarga directa desde la página (abre bien en Excel en castellano).
 - **Dos cámaras** (motor y tablero) y el **tablero digital**: las llaves y el potenciómetro mandan el variador
   por Modbus (gira/para, sentido, reset de falla y referencia de velocidad, P0682/P0683); los testigos muestran las

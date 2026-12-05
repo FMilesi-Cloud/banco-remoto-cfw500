@@ -136,10 +136,10 @@ def test_leer_catalogo_con_respuestas_parciales(tmp_path, monkeypatch):
     class RegistroMudo(CFW500Falso):
         def write(self, trama):
             super().write(trama)
-            if trama[1] == 3 and int.from_bytes(trama[2:4], "big") == 1:
+            if trama[1] == 3 and int.from_bytes(trama[2:4], "big") == 48:
                 self.resp = b""
 
-    falso = RegistroMudo({1: 0, 6: 1, 100: 50})
+    falso = RegistroMudo({48: 0, 6: 1, 100: 50})
     monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=lambda *a, **k: falso))
     s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", carpeta_grabaciones=tmp_path)
     with TestClient(crear_app(s)) as c:
@@ -147,9 +147,9 @@ def test_leer_catalogo_con_respuestas_parciales(tmp_path, monkeypatch):
         respuesta = c.get("/api/parametros")
         assert respuesta.status_code == 200
         parametros = {par["p"]: par for par in respuesta.json()}
-        assert parametros[1]["valor"] is None
-        assert "no responde en COM7" in parametros[1]["error"]
-        assert parametros[2]["error"] == "el parámetro no existe"
+        assert parametros[48]["valor"] is None
+        assert "no responde en COM7" in parametros[48]["error"]
+        assert parametros[49]["error"] == "el parámetro no existe"
         assert parametros[6]["valor"] == 1
         assert parametros[100]["valor"] == 5
 
@@ -158,7 +158,7 @@ def test_leer_catalogo_con_respuestas_parciales(tmp_path, monkeypatch):
         respuesta = c.get("/api/parametros")
         assert respuesta.status_code == 503
         assert "no responde en COM7" in respuesta.json()["detail"]
-        assert not any(trama[1:4] == bytes([3, 0, 4]) for trama in falso.tramas[inicio:])
+        assert not any(trama[1:4] == bytes([3, 0, 100]) for trama in falso.tramas[inicio:])  # cortó a los 3 errores
 
 
 def test_tablero_manda_el_variador_por_modbus(tmp_path, monkeypatch):
@@ -191,7 +191,8 @@ def cliente(tmp_path):
 
 def test_parametros(cliente):
     todos = cliente.get("/api/parametros").json()
-    assert {p["codigo"] for p in todos} >= {"P0002", "P0100", "P0403"}
+    # Lista corta: estado, datos del motor y lo que se puede cambiar (las variables en vivo ya se ven arriba).
+    assert [p["p"] for p in todos] == [6, 48, 49, 400, 401, 402, 403, 0, 100, 101, 133, 134]
     assert next(p for p in todos if p["p"] == 6)["texto"] == "Listo"
 
     r = cliente.post("/api/parametros/100", json={"valor": 2.5})
@@ -201,34 +202,36 @@ def test_parametros(cliente):
     assert cliente.post("/api/parametros/2", json={"valor": 10}).status_code == 403  # lectura
     assert cliente.post("/api/parametros/1999", json={"valor": 1}).status_code == 403  # fuera de la lista
     assert cliente.post("/api/parametros/100", json={"valor": 5000}).status_code == 422  # fuera de rango
-    assert cliente.post("/api/parametros/100", json={"valor": 0.1}).status_code == 422  # rampa demasiado corta
+    assert cliente.post("/api/parametros/100", json={"valor": 1}).status_code == 422  # rampa demasiado corta
     assert cliente.post("/api/parametros/134", json={"valor": 1800}).status_code == 422  # sobrevelocidad
-    for p in (202, 400, 401, 402, 403):  # datos del motor y tipo de control: solo lectura (protección térmica)
+    assert cliente.post("/api/parametros/133", json={"valor": 1000}).status_code == 422  # mínima > máxima posible
+    assert cliente.post("/api/parametros/134", json={"valor": 100}).status_code == 422
+    # Datos del motor, tipo de control, origen de comandos y entradas digitales: no se escriben desde la página.
+    for p in (202, 400, 401, 402, 403, 404, 121, 220, 222, 227, 263):
         assert cliente.post(f"/api/parametros/{p}", json={"valor": 1}).status_code == 403
     assert cliente.get("/api/parametros/401").json()["valor"] == 1.6
     assert cliente.get("/api/parametros/1999").status_code == 409  # el variador dice que no existe
     otro = {"Origin": "https://otro-sitio.com"}
     assert cliente.post("/api/parametros/100", json={"valor": 3}, headers=otro).status_code == 403
 
-    # Restablecer: vuelven los valores de base y no toca los que no tienen base (P0000, P0220...).
+    # Restablecer: vuelven los valores de base y no toca los que no tienen base (P0000).
     cliente.post("/api/parametros/134", json={"valor": 1000})
-    cliente.post("/api/parametros/220", json={"valor": 3})
+    cliente.post("/api/parametros/0", json={"valor": 5})
     assert cliente.post("/api/parametros/restablecer", headers=otro).status_code == 403
     r = cliente.post("/api/parametros/restablecer")
     assert r.status_code == 200
-    assert {p["codigo"]: p["valor"] for p in r.json()} == {
-        "P0100": 5, "P0101": 5, "P0121": 90, "P0133": 90, "P0134": 1500}
-    assert cliente.get("/api/parametros/220").json()["valor"] == 3
+    assert {p["codigo"]: p["valor"] for p in r.json()} == {"P0100": 5, "P0101": 5, "P0133": 90, "P0134": 1500}
+    assert cliente.get("/api/parametros/0").json()["valor"] == 5
 
 
 def test_tablero_mueve_el_simulador_y_se_graba_el_csv(cliente):
-    assert cliente.post("/api/parametros/100", json={"valor": 1}).status_code == 200
+    assert cliente.post("/api/parametros/100", json={"valor": 2}).status_code == 200
     assert cliente.post("/api/grabacion/iniciar").status_code == 200
     cliente.post("/api/tablero", json={"elemento": "potenciometro", "indice": 0, "valor": 100})
     time.sleep(0.3)
     assert POR_NUMERO[2].a_valor(cliente.app.state.variador.leer(2)) == 0  # llave 1 abierta: no gira
     cliente.post("/api/tablero", json={"elemento": "llaves", "indice": 0, "valor": True})
-    time.sleep(1.2)
+    time.sleep(2.3)
     rpm = POR_NUMERO[2].a_valor(cliente.app.state.variador.leer(2))
     assert rpm > 1400
     nombre = cliente.post("/api/grabacion/detener").json()["nombre"]
@@ -250,8 +253,8 @@ def test_websocket_manda_variables(cliente):
         for _ in range(20):
             m = ws.receive_json()
             if m["tipo"] == "muestra":
-                assert len(m["v"]) == 11  # 7 de funcionamiento + potencia, cos φ, temperatura IGBT, sobrecarga
-                assert m["v"][7] is not None
+                assert len(m["v"]) == 6  # referencia, velocidad, corriente, frecuencia, tensión, torque
+                assert None not in m["v"]
                 break
         else:
             pytest.fail("no llegaron muestras")

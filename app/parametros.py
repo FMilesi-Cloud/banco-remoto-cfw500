@@ -4,15 +4,22 @@ Por Modbus cada parámetro es un registro con su mismo número (P0100 = registro
 `dec` dice cuántos decimales tiene (P0003 = 25 -> 2,5 A). Los números, decimales y rangos salen del manual de
 programación del CFW500: **verificarlos contra el manual del equipo del laboratorio antes de usarlo con alumnos.**
 
-Seguridad: la página solo puede escribir los parámetros con `escribir=True` y dentro de [min, max] (el servidor
-rechaza el resto aunque alguien arme el pedido a mano). Criterio: **nada que pueda dañar el variador o el motor.**
-Los rangos de acá son más estrechos que los del variador, que igual valida los suyos (excepción Modbus 3).
+La lista es corta a propósito: lo representativo de la práctica. Cualquier otro parámetro se lee de a uno con
+"Leer otro parámetro" (leer no cambia nada).
 
-Quedan de solo lectura, a propósito:
-- Datos del motor (P0400-P0403) y tipo de control (P0202): la protección por sobrecarga del motor se calcula con
-  ellos; mal cargados, el motor se puede recalentar sin que el variador lo detecte.
-- No están en la lista (ni se pueden escribir): corriente máxima (P0135), protección de sobrecarga (P0156-P0159),
-  tensión de red (P0296), frecuencia de conmutación (P0297), carga de valores de fábrica (P0204), etc.
+Seguridad: la página solo puede escribir los parámetros con `escribir=True` y dentro de [min, max] (el servidor
+rechaza el resto aunque alguien arme el pedido a mano). Criterio: **solo lo que no puede romper el motor, el
+variador ni la instalación, con rangos que tampoco.** El variador igual valida los suyos (excepción Modbus 3).
+
+No se pueden escribir, a propósito:
+- Datos del motor (P0400-P0404) y tipo de control (P0202): la protección por sobrecarga del motor se calcula con
+  ellos; mal cargados (por ejemplo, otra potencia o corriente nominal), el motor se recalienta sin que el variador
+  lo detecte.
+- Origen de comandos y referencia (P0220-P0227) y funciones de las entradas digitales (P0263-P0266): sacan el mando
+  de la página. El motor podría arrancar desde una llave física o la HMI y dejarían de andar las paradas
+  automáticas (página cerrada, programa apagado, watchdog serie).
+- Corriente máxima (P0135), protecciones (P0156-P0159), tensión de red (P0296), frecuencia de conmutación (P0297),
+  carga de valores de fábrica (P0204), contraseña (P0200), comunicación serie (P0308-P0316), etc.
 Los límites de velocidad suponen el motor del banco: 4 polos, 50 Hz, 1450 rpm (no se pasa de la sincrónica, 1500
 rpm: sin sobrevelocidad). Con otro motor, ajustar VEL_MAX.
 """
@@ -33,6 +40,7 @@ class Parametro:
     min: float = 0
     max: float = 0
     grafico: bool = False  # variable de funcionamiento: se lee todo el tiempo, se grafica y se graba en el CSV
+    lista: bool = True     # sale en "Leer del variador" (False: lo usa el servidor, pero no se muestra)
     campo: str = ""        # nombre corto para el gráfico y la columna del CSV
     opciones: dict[int, str] = field(default_factory=dict)  # textos de los valores (enumerados)
     # Valor de base: lo que escribe "Restablecer valores de base" (solo en los escribibles) y el valor inicial del
@@ -57,61 +65,45 @@ class Parametro:
 
 
 VEL_MAX = 1500  # rpm: velocidad sincrónica del motor del banco (4 polos, 50 Hz)
+VEL_MIN_TOPE = 600  # rpm: tope de la velocidad mínima y piso de la máxima (así P0133 < P0134 siempre)
 
 ESTADOS = {0: "Listo", 1: "En marcha", 2: "Subtensión", 3: "Falla", 4: "Autoajuste", 5: "Configuración",
            6: "Frenado CC", 7: "STO"}
 
 CATALOGO: list[Parametro] = [
-    # --- Variables de funcionamiento (solo lectura, se grafican) ---
+    # --- Variables de funcionamiento (solo lectura): se leen todo el tiempo, se grafican y van al CSV ---
+    # Lo que muestra la práctica: la referencia y cómo la sigue el motor (rampas), y la relación V/f.
     Parametro(1, "Referencia de velocidad", "rpm", grafico=True, campo="referencia"),
     Parametro(2, "Velocidad del motor", "rpm", grafico=True, campo="velocidad"),
     Parametro(3, "Corriente del motor", "A", dec=1, grafico=True, campo="corriente"),
-    Parametro(4, "Tensión del bus CC", "V", grafico=True, campo="bus_cc"),
     Parametro(5, "Frecuencia del motor", "Hz", dec=1, grafico=True, campo="frecuencia"),
     Parametro(7, "Tensión de salida", "V", grafico=True, campo="tension"),
     Parametro(9, "Torque del motor", "%", dec=1, con_signo=True, grafico=True, campo="torque"),
-    # Telemetría que hoy mide la placa Arduino (lab-telemetria) desde las salidas analógicas, y más: el variador ya
-    # la calcula. Si alguna no existe en el firmware del equipo, su columna queda vacía (no corta la lectura).
-    Parametro(10, "Potencia de salida", "kW", dec=1, grafico=True, campo="potencia"),
-    Parametro(11, "Factor de potencia (cos φ)", dec=2, grafico=True, campo="cos_phi"),
-    Parametro(30, "Temperatura de los IGBT", "°C", dec=1, grafico=True, campo="temp_igbt"),
-    Parametro(37, "Sobrecarga del motor", "%", grafico=True, campo="sobrecarga"),
-    # --- Otras lecturas ---
+    # --- Estado (solo lectura) ---
     Parametro(6, "Estado del variador", opciones=ESTADOS),
-    Parametro(12, "Estado de las entradas digitales (DI1 = bit 0)"),
     Parametro(48, "Alarma actual"),
     Parametro(49, "Falla actual"),
-    Parametro(13, "Estado de las salidas digitales (DO1 = bit 0)"),
-    Parametro(202, "Tipo de control", opciones={0: "V/f", 1: "V/f cuadrático", 5: "VVW"}),
+    Parametro(13, "Estado de las salidas digitales (DO1 = bit 0)", lista=False),  # testigos del tablero
+    # --- Datos del motor (solo lectura: ver arriba) ---
     Parametro(400, "Tensión nominal del motor", "V", defecto=380),
     Parametro(401, "Corriente nominal del motor", "A", dec=1, defecto=1.6),
     Parametro(402, "Velocidad nominal del motor", "rpm", defecto=1450),
     Parametro(403, "Frecuencia nominal del motor", "Hz", defecto=50),
-    # --- Configuración (se pueden escribir: no dañan el equipo) ---
+    # --- Lo que el alumno puede cambiar ---
+    # Solo desbloquea cambios; igual la página escribe nada más que los de esta lista.
     Parametro(0, "Acceso a parámetros (contraseña)", escribir=True, max=9999),
-    # Rampas de 1 s o más: más cortas dan picos de corriente y, al frenar, sobretensión en el bus (no hay resistencia
-    # de frenado) y esfuerzo mecánico.
-    Parametro(100, "Tiempo de aceleración", "s", dec=1, escribir=True, min=1, max=60, defecto=5),
-    Parametro(101, "Tiempo de desaceleración", "s", dec=1, escribir=True, min=1, max=60, defecto=5),
-    Parametro(121, "Referencia por teclas (HMI)", "rpm", escribir=True, max=VEL_MAX, defecto=90),
-    Parametro(133, "Velocidad mínima", "rpm", escribir=True, max=VEL_MAX, defecto=90),
-    Parametro(134, "Velocidad máxima", "rpm", escribir=True, max=VEL_MAX, defecto=1500),
-    # Origen de los comandos y la referencia (HMI, entradas, potenciómetro...): cambian quién manda, no exigen al equipo.
-    Parametro(220, "Selección local/remoto", escribir=True, max=20),
-    Parametro(221, "Referencia de velocidad en LOC", escribir=True, max=20),
-    Parametro(222, "Referencia de velocidad en REM", escribir=True, max=20),
-    Parametro(223, "Sentido de giro en LOC", escribir=True, max=20),
-    Parametro(224, "Gira/para en LOC", escribir=True, max=20),
-    Parametro(226, "Sentido de giro en REM", escribir=True, max=20),
-    Parametro(227, "Gira/para en REM", escribir=True, max=20),
-    Parametro(263, "Función de la entrada DI1", escribir=True, max=60),
-    Parametro(264, "Función de la entrada DI2", escribir=True, max=60),
-    Parametro(265, "Función de la entrada DI3", escribir=True, max=60),
-    Parametro(266, "Función de la entrada DI4", escribir=True, max=60),
+    # Rampas de 2 a 30 s: más cortas dan picos de corriente y, al frenar, sobretensión en el bus (no hay resistencia
+    # de frenado: falla F0022) y golpes en el acople. Más de 30 s no enseña nada nuevo y hace esperar.
+    Parametro(100, "Tiempo de aceleración", "s", dec=1, escribir=True, min=2, max=30, defecto=5),
+    Parametro(101, "Tiempo de desaceleración", "s", dec=1, escribir=True, min=2, max=30, defecto=5),
+    # Rangos que no se cruzan (mínima siempre por debajo de la máxima) y sin pasar de la sincrónica.
+    Parametro(133, "Velocidad mínima", "rpm", escribir=True, max=VEL_MIN_TOPE, defecto=90),
+    Parametro(134, "Velocidad máxima", "rpm", escribir=True, min=VEL_MIN_TOPE, max=VEL_MAX, defecto=1500),
 ]
 
 POR_NUMERO = {par.p: par for par in CATALOGO}
 GRAFICADOS = [par for par in CATALOGO if par.grafico]
+LISTA = [par for par in CATALOGO if par.lista and not par.grafico]  # "Leer del variador" (los graficados ya se ven)
 RESTABLECIBLES = [par for par in CATALOGO if par.restablecible]
 MAX_PARAMETRO = 1999  # "leer otro parámetro" acepta cualquier número hasta acá (leer no cambia nada)
 
