@@ -13,8 +13,8 @@ tiene que andar sola y cada cambio tiene que quedar contado en el `CHANGELOG.md`
    el banco (qué nota distinto), no para quien programa. Si hace falta tocar el `.env` de la PC, decirlo ahí.
 4. **PR** contra `main`. Se mergea cuando Actions (tests) está en ✓.
 5. **Release** apenas se mergea:
-   - Versión: `vMAYOR.MENOR.PARCHE`. Arreglo → PARCHE. Algo nuevo → MENOR. Si la PC necesita un paso a mano (cambio
-     obligatorio en `.env`, Python nuevo, hardware) → MAYOR.
+   - Versión: **siempre la última + 0.0.1** (v1.1.0 → v1.1.1 → v1.1.2...), sea arreglo o algo nuevo. Nunca se
+     reutiliza un número ni se saca uno menor que el último: `ACTUALIZAR.cmd` instala el más alto.
    - En un PR corto (o en el mismo, antes del merge): `## [Sin publicar]` pasa a `## [vX.Y.Z] - AAAA-MM-DD` y se
      deja un `## [Sin publicar]` vacío arriba.
    - Con `main` en ✓: `gh release create vX.Y.Z --target main --title "vX.Y.Z · resumen" --notes "<la sección del

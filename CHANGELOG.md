@@ -4,6 +4,8 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.1] - 2026-12-04
+
 - Menos parámetros: en vivo quedan referencia, velocidad, corriente, frecuencia, tensión de salida y torque (salen
   bus CC, potencia, cos φ, temperatura de los IGBT y sobrecarga, también del CSV). «Leer del variador» muestra solo
   estado, alarma, falla, datos del motor y lo que se puede cambiar. Cualquier otro se lee con «Leer otro parámetro».
