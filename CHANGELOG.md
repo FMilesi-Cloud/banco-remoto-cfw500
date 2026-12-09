@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.4] - 2026-12-09
+
+- Si se pierden respuestas de forma intermitente, el monitor mantiene el modo de lectura rápido que ya funcionó. Si tuvo que pasar a un modo más lento por falta de respuesta, vuelve a comprobar periódicamente si puede usar el rápido.
+- Cuando el variador necesita varios pedidos, cada tarjeta se actualiza al recibir su valor. El encabezado indica el modo de lectura junto a la tasa de muestras completas. No hace falta modificar `.env`.
+
 ## [v1.1.3] - 2026-12-09
 
 - El monitor consulta las seis variables en un solo pedido Modbus cada 80 ms como objetivo y muestra la tasa medida de muestras completas. Si el equipo requiere varios pedidos por muestra, la tasa puede ser menor.

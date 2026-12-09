@@ -23,6 +23,7 @@ STATIC = Path(__file__).parent / "static"
 TAM_COLA_CLIENTE = 500
 PERIODO_MAXIMO_S = 0.08
 VENTANA_TASA_S = 2.0
+REPROBAR_RANGO_S = 5.0
 # P0004 y P0008 no se muestran. Si el equipo rechaza alguno, consultar rangos que los omiten.
 RANGOS_TELEMETRIA = (
     ((1, 9),),
@@ -36,10 +37,11 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     variador = (VariadorModbus(s.puerto_serie, s.baudios, s.paridad, s.bits_parada, s.direccion, s.timeout_s,
                                 s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
-    registros_vivos = [par.p for par in GRAFICADOS] + [6]
+    registros_grafico = {par.p: par for par in GRAFICADOS}
+    registros_vivos = [*registros_grafico, 6]
     campos = [{"p": par.codigo, "nombre": par.campo, "titulo": par.nombre, "unidad": par.unidad, "dec": par.dec}
               for par in GRAFICADOS]
-    vivo = {"error": None, "estado_variador": None, "ultima": None}
+    vivo = {"error": None, "estado_variador": None, "ultima": None, "modo_lectura": None}
     historial: deque[dict] = deque()
     muestras_completas: deque[float] = deque()
     clientes: set[asyncio.Queue] = set()
@@ -58,23 +60,38 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         recibiendo = vivo["ultima"] is not None and ahora - vivo["ultima"] < s.sin_datos_tras_s
         return {"tipo": "estado", "fuente": s.fuente, "enlace": "conectado" if recibiendo else "desconectado",
                 "error": vivo["error"], "recibiendo_datos": recibiendo,
-                "estado_variador": vivo["estado_variador"], "hz": len(muestras_completas) / VENTANA_TASA_S}
+                "estado_variador": vivo["estado_variador"], "modo_lectura": vivo["modo_lectura"], "hz": len(muestras_completas) / VENTANA_TASA_S}
 
-    def al_leer(ts: float, valores: list[float | None], estado_variador: str | None, error: str | None) -> None:
+    def al_leer(ts: float, valores: list[float | None], estado_variador: str | None,
+                error: str | None, modo_lectura: str, parciales: bool) -> None:
         ahora = time.monotonic()
+        vivo["modo_lectura"] = modo_lectura
         if None not in valores:
             muestras_completas.append(ahora)
         if any(valor is not None for valor in valores):
-            vivo.update(error=error, estado_variador=estado_variador, ultima=ahora)
+            vivo.update(error=error, estado_variador=estado_variador)
+            if not parciales:
+                vivo["ultima"] = ahora
         else:
             if vivo["error"] != error:
                 log.warning("Sin comunicación con el variador: %s", error)
             vivo["error"] = error
         muestra = {"tipo": "muestra", "ts": ts, "v": valores}
+        if parciales:
+            muestra["valores_emitidos"] = True
         historial.append(muestra)
         while historial and ts - historial[0]["ts"] > s.historial_s:
             historial.popleft()
         difundir(muestra)
+
+    def al_recibir_parcial(valores: dict[str, float]) -> None:
+        vivo["ultima"] = time.monotonic()
+        difundir({"tipo": "lectura", "ts": time.time(), "valores": valores})
+
+    def emitir_parcial(loop: asyncio.AbstractEventLoop, crudos: dict[int, int]) -> None:
+        valores = {par.codigo: par.a_valor(crudos[p]) for p, par in registros_grafico.items() if p in crudos}
+        if valores:
+            loop.call_soon_threadsafe(al_recibir_parcial, valores)
 
     def leer_individual(registro: int) -> int:
         if s.fuente == "modbus":
@@ -83,37 +100,46 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
 
     def sondear(loop: asyncio.AbstractEventLoop, detener: threading.Event) -> None:
         periodo = min(s.periodo_lectura_s, PERIODO_MAXIMO_S)
-        modo = 0 if s.fuente == "modbus" else len(RANGOS_TELEMETRIA)
+        individual = len(RANGOS_TELEMETRIA)
+        modo = 0 if s.fuente == "modbus" else individual
+        minimo = modo
+        validado = None
         fallos_bloque = 0
+        proxima_prueba = time.monotonic() + REPROBAR_RANGO_S
         try:
             while not detener.is_set():
                 inicio = time.monotonic()
+                prueba = modo > minimo and inicio >= proxima_prueba
+                elegido = minimo if prueba else modo
+                if prueba:
+                    proxima_prueba = inicio + REPROBAR_RANGO_S
                 error = None
                 crudos = {}
-                if modo < len(RANGOS_TELEMETRIA):
-                    try:
-                        for primero, cantidad in RANGOS_TELEMETRIA[modo]:
-                            if detener.is_set():
-                                return
-                            try:
-                                datos = variador.leer_bloque(primero, cantidad, intentos=1)
-                            except RangoNoDisponible:
-                                raise
-                            except ErrorVariador as e:
-                                error = str(e)
-                            else:
-                                crudos.update(enumerate(datos, start=primero))
-                    except RangoNoDisponible:
-                        modo += 1
-                        fallos_bloque = 0
-                        continue
-
-                    fallos_bloque = fallos_bloque + 1 if error else 0
-                    if fallos_bloque == 3:
-                        # Algunos equipos ignoran una solicitud múltiple en lugar de rechazarla.
-                        modo += 1
-                        fallos_bloque = 0
+                parciales = s.fuente == "modbus" and elegido != 0
+                if elegido < individual:
+                    modo_lectura = f"{len(RANGOS_TELEMETRIA[elegido])} bloque(s)"
+                    for primero, cantidad in RANGOS_TELEMETRIA[elegido]:
+                        if detener.is_set():
+                            return
+                        try:
+                            datos = variador.leer_bloque(primero, cantidad, intentos=1)
+                        except RangoNoDisponible as e:
+                            error = str(e)
+                            if elegido == minimo:
+                                minimo += 1
+                            if not prueba:
+                                modo += 1
+                                fallos_bloque = 0
+                            break
+                        except ErrorVariador as e:
+                            error = str(e)
+                        else:
+                            bloque = dict(enumerate(datos, start=primero))
+                            crudos.update(bloque)
+                            if parciales:
+                                emitir_parcial(loop, bloque)
                 else:
+                    modo_lectura = "Individual" if parciales else "Simulador"
                     for registro in registros_vivos:
                         if detener.is_set():
                             return
@@ -121,14 +147,27 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                             crudos[registro] = leer_individual(registro)
                         except ErrorVariador as e:
                             error = str(e)
-                    if not crudos and s.fuente == "modbus":
-                        modo = 0  # al recuperar el enlace, volver a probar la lectura más rápida
+                        else:
+                            if parciales:
+                                emitir_parcial(loop, {registro: crudos[registro]})
+
+                completo = registros_grafico.keys() <= crudos.keys()
+                if completo:
+                    modo = validado = elegido
+                    fallos_bloque = 0
+                elif not prueba and modo == elegido and elegido < individual and validado != elegido:
+                    fallos_bloque += 1
+                    if fallos_bloque == 3:
+                        # Probar un rango más corto solo si este aún no demostró que puede leer todas las variables.
+                        modo += 1
+                        fallos_bloque = 0
 
                 if detener.is_set():
                     return
                 valores = [par.a_valor(crudos[par.p]) if par.p in crudos else None for par in GRAFICADOS]
                 estado_v = ESTADOS.get(crudos[6], "?") if 6 in crudos else None
-                loop.call_soon_threadsafe(al_leer, time.time(), valores, estado_v, error)
+                if not prueba or completo:
+                    loop.call_soon_threadsafe(al_leer, time.time(), valores, estado_v, error, modo_lectura, parciales)
                 detener.wait(max(0.0, periodo - (time.monotonic() - inicio)))
         finally:
             variador.cerrar()

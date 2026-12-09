@@ -90,20 +90,24 @@ function ajustarGraficos() {
 }
 new ResizeObserver(ajustarGraficos).observe($("graficos"));
 
+function actualizarValor(i, valor, ts, enVivo) {
+  const campo = st.campos[i];
+  const anterior = st.ultimos.get(campo.p);
+  if (valor == null) {
+    if (enVivo && anterior) anterior.recibido = -Infinity;
+  } else if (enVivo || !anterior || ts > anterior.ts) {
+    st.ultimos.set(campo.p, { ts, recibido: enVivo ? performance.now() : -Infinity, valor });
+    st.tiles[i].numero.textContent = num(valor, campo.dec);
+  }
+}
+
 function agregar(m, enVivo = true) {
   if (m.v.length !== st.campos.length) return;
   st.xs.push(m.ts);
   m.v.forEach((v, i) => {
     st.ys[i].push(v);
-    const campo = st.campos[i];
-    const anterior = st.ultimos.get(campo.p);
-    if (v != null && (enVivo || !anterior || m.ts > anterior.ts)) {
-      const ultimo = { ts: m.ts, recibido: enVivo ? performance.now() : -Infinity, valor: v };
-      st.ultimos.set(campo.p, ultimo);
-      st.tiles[i].numero.textContent = num(v, campo.dec);
-    } else if (enVivo && anterior) {
-      anterior.recibido = -Infinity;
-    }
+    // Las consultas separadas ya actualizaron cada tarjeta al recibir su respuesta.
+    if (!enVivo || !m.valores_emitidos || v == null) actualizarValor(i, v, m.ts, enVivo);
   });
   marcarLecturas();
   let cortar = 0;
@@ -147,7 +151,10 @@ function mostrarEstado(e) {
   $("enlace").title = e.error || "";
   const tasa = $("tasa");
   tasa.hidden = !st.wsAbierto || e.hz == null;
-  if (!tasa.hidden) tasa.textContent = `${num(e.hz, 1)} Hz · muestras completas`;
+  if (!tasa.hidden) {
+    const modo = e.modo_lectura ? ` · ${e.modo_lectura}` : "";
+    tasa.textContent = `${num(e.hz, 1)} Hz · muestras completas${modo}`;
+  }
   const ev = $("estado-variador");
   ev.hidden = !(st.wsAbierto && e.recibiendo_datos && e.estado_variador);
   ev.textContent = e.estado_variador || "";
@@ -162,6 +169,12 @@ function conectar() {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.tipo === "muestra") agregar(m);
+    else if (m.tipo === "lectura") {
+      st.campos.forEach((campo, i) => {
+        if (Object.hasOwn(m.valores, campo.p)) actualizarValor(i, m.valores[campo.p], m.ts, true);
+      });
+      marcarLecturas();
+    }
     else if (m.tipo === "historial") m.muestras.forEach((muestra) => agregar(muestra, false));
     else if (m.tipo === "encabezado") construir(m.campos);
     else if (m.tipo === "estado") mostrarEstado(m);
