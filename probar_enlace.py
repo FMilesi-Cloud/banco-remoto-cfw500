@@ -24,6 +24,6 @@ for pausa in (0, 0.02, 0.05, 0.1):
             except v.SinComunicacion as e:
                 clave = f"P{p:04d}: {str(e)[:40]}"
                 fallas[clave] = fallas.get(clave, 0) + 1
-    var.cerrar_sin_lock()
+    var.cerrar()
     time.sleep(0.5)
     print(f"pausa {pausa * 1000:.0f} ms: {sum(fallas.values())} fallas de 200", fallas or "")
