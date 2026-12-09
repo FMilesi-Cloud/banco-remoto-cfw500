@@ -148,12 +148,15 @@ def test_monitor_modbus_solo_envia_lecturas(monkeypatch, modo):
     s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", periodo_lectura_s=0.25)
     with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
         muestras = []
+        lecturas = {}
         for _ in range(30):
             msg = ws.receive_json()
-            if msg["tipo"] == "muestra":
+            if msg["tipo"] == "lectura":
+                lecturas.update(msg["valores"])
+            if msg["tipo"] == "muestra" and None not in msg["v"]:
                 assert msg["v"] == [1500, 1450, 2.5, 50.0, 380, -1.0]
                 muestras.append(msg["ts"])
-                if len(muestras) == (12 if modo == "completo" else 1):
+                if len(muestras) == (12 if modo == "completo" else 2):
                     break
         else:
             pytest.fail("faltaron muestras del variador")
@@ -163,6 +166,7 @@ def test_monitor_modbus_solo_envia_lecturas(monkeypatch, modo):
         assert all(trama[:6] == falso.tramas[0][:6] for trama in falso.tramas)
         assert (len(muestras) - 1) / (muestras[-1] - muestras[0]) >= 10
     else:
+        assert lecturas == {"P0001": 1500, "P0002": 1450, "P0003": 2.5, "P0005": 50.0, "P0007": 380, "P0009": -1.0}
         tramas = {(int.from_bytes(t[2:4], "big"), int.from_bytes(t[4:6], "big")) for t in falso.tramas}
         esperado = {
             "sin_p8": {(1, 7), (9, 1)},
@@ -170,6 +174,30 @@ def test_monitor_modbus_solo_envia_lecturas(monkeypatch, modo):
             "individual": {(p, 1) for p in (1, 2, 3, 5, 6, 7, 9)},
         }
         assert esperado[modo] <= tramas
+
+
+def test_monitor_recupera_bloque_rapido_tras_tres_perdidas(monkeypatch):
+    class PuertoIntermitente(CFW500Falso):
+        def write(self, trama):
+            super().write(trama)
+            if 2 <= len(self.tramas) <= 4:
+                self.resp = b""
+
+    falso = PuertoIntermitente(dict.fromkeys(range(1, 10), 1))
+    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=lambda *a, **k: falso))
+    s = Settings(_env_file=None, fuente="modbus", periodo_lectura_s=0.05)
+    with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
+        muestras = []
+        for _ in range(15):
+            msg = ws.receive_json()
+            if msg["tipo"] == "historial":
+                muestras.extend(muestra["v"] for muestra in msg["muestras"])
+            elif msg["tipo"] == "muestra":
+                muestras.append(msg["v"])
+            if len(muestras) >= 5:
+                break
+    assert [None not in muestra for muestra in muestras[:5]] == [True, False, False, False, True]
+    assert all(t[:6] == bytes.fromhex("010300010009") for t in falso.tramas)
 
 
 def test_websocket_manda_variables(cliente):
