@@ -19,6 +19,12 @@ El puerto, la velocidad, la paridad, los bits de parada y la dirección tienen q
 
 Si el indicador del encabezado muestra una pérdida de comunicación, pasá el mouse para ver el error. Para diagnosticar el enlace, cerrá la app y ejecutá `.venv\Scripts\python.exe probar_enlace.py` desde la carpeta del proyecto. El script compara la cantidad de fallos para diferentes pausas entre pedidos. La pausa del monitor se configura con `BANCO_PAUSA_S`.
 
+## Frecuencia de lectura
+
+El monitor intenta completar una muestra de las seis variables cada 80 ms y muestra la tasa efectiva en el
+encabezado. Si el equipo requiere varios pedidos o hay pérdidas de comunicación, esa tasa puede bajar. Un valor
+identificado como «Última lectura» se mantiene visible hasta que llega una lectura nueva de esa variable.
+
 ## Actualizar
 
 Ejecutá `ACTUALIZAR.cmd` para instalar la última versión publicada. El actualizador conserva `.env` y las grabaciones de versiones anteriores.

@@ -16,11 +16,19 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .parametros import ESTADOS, GRAFICADOS
-from .variador import ErrorVariador, VariadorModbus, VariadorSimulado
+from .variador import ErrorVariador, RangoNoDisponible, VariadorModbus, VariadorSimulado
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
 TAM_COLA_CLIENTE = 500
+PERIODO_MAXIMO_S = 0.08
+VENTANA_TASA_S = 2.0
+# P0004 y P0008 no se muestran. Si el equipo rechaza alguno, consultar rangos que los omiten.
+RANGOS_TELEMETRIA = (
+    ((1, 9),),
+    ((1, 7), (9, 1)),
+    ((1, 3), (5, 3), (9, 1)),
+)
 
 
 def crear_app(settings: Settings | None = None) -> FastAPI:
@@ -28,10 +36,12 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     variador = (VariadorModbus(s.puerto_serie, s.baudios, s.paridad, s.bits_parada, s.direccion, s.timeout_s,
                                 s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
+    registros_vivos = [par.p for par in GRAFICADOS] + [6]
     campos = [{"p": par.codigo, "nombre": par.campo, "titulo": par.nombre, "unidad": par.unidad, "dec": par.dec}
               for par in GRAFICADOS]
-    vivo = {"enlace": "desconectado", "error": None, "estado_variador": None, "ultima": None}
+    vivo = {"error": None, "estado_variador": None, "ultima": None}
     historial: deque[dict] = deque()
+    muestras_completas: deque[float] = deque()
     clientes: set[asyncio.Queue] = set()
 
     def difundir(msg: dict) -> None:
@@ -42,55 +52,84 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                 pass  # mejor perder muestras en un cliente lento que trabar a todos
 
     def estado() -> dict:
-        recibiendo = vivo["ultima"] is not None and time.monotonic() - vivo["ultima"] < s.sin_datos_tras_s
-        return {"tipo": "estado", "fuente": s.fuente, "enlace": vivo["enlace"],
+        ahora = time.monotonic()
+        while muestras_completas and ahora - muestras_completas[0] >= VENTANA_TASA_S:
+            muestras_completas.popleft()
+        recibiendo = vivo["ultima"] is not None and ahora - vivo["ultima"] < s.sin_datos_tras_s
+        return {"tipo": "estado", "fuente": s.fuente, "enlace": "conectado" if recibiendo else "desconectado",
                 "error": vivo["error"], "recibiendo_datos": recibiendo,
-                "estado_variador": vivo["estado_variador"]}
+                "estado_variador": vivo["estado_variador"], "hz": len(muestras_completas) / VENTANA_TASA_S}
 
-    def al_leer(ts: float, valores: list[float | None], estado_variador: str | None) -> None:
-        vivo.update(enlace="conectado", error=None, estado_variador=estado_variador, ultima=time.monotonic())
+    def al_leer(ts: float, valores: list[float | None], estado_variador: str | None, error: str | None) -> None:
+        ahora = time.monotonic()
+        if None not in valores:
+            muestras_completas.append(ahora)
+        if any(valor is not None for valor in valores):
+            vivo.update(error=error, estado_variador=estado_variador, ultima=ahora)
+        else:
+            if vivo["error"] != error:
+                log.warning("Sin comunicación con el variador: %s", error)
+            vivo["error"] = error
         muestra = {"tipo": "muestra", "ts": ts, "v": valores}
         historial.append(muestra)
         while historial and ts - historial[0]["ts"] > s.historial_s:
             historial.popleft()
         difundir(muestra)
 
-    def al_perder(error: str | None) -> None:
-        if vivo["enlace"] != "desconectado":
-            log.warning("Sin comunicación con el variador: %s", error)
-        vivo.update(enlace="desconectado", error=error, ultima=None)
+    def leer_individual(registro: int) -> int:
+        if s.fuente == "modbus":
+            return variador.leer(registro, intentos=1)
+        return variador.leer(registro)
 
     def sondear(loop: asyncio.AbstractEventLoop, detener: threading.Event) -> None:
-        espera = 1.0
+        periodo = min(s.periodo_lectura_s, PERIODO_MAXIMO_S)
+        modo = 0 if s.fuente == "modbus" else len(RANGOS_TELEMETRIA)
+        fallos_bloque = 0
         try:
             while not detener.is_set():
                 inicio = time.monotonic()
-                valores = []
-                ultimo_error = None
-                for par in GRAFICADOS:
-                    if detener.is_set():
-                        return
+                error = None
+                crudos = {}
+                if modo < len(RANGOS_TELEMETRIA):
                     try:
-                        valores.append(par.a_valor(variador.leer(par.p)))
-                    except ErrorVariador as e:
-                        ultimo_error = str(e)
-                        valores.append(None)
+                        for primero, cantidad in RANGOS_TELEMETRIA[modo]:
+                            if detener.is_set():
+                                return
+                            try:
+                                datos = variador.leer_bloque(primero, cantidad, intentos=1)
+                            except RangoNoDisponible:
+                                raise
+                            except ErrorVariador as e:
+                                error = str(e)
+                            else:
+                                crudos.update(enumerate(datos, start=primero))
+                    except RangoNoDisponible:
+                        modo += 1
+                        fallos_bloque = 0
+                        continue
+
+                    fallos_bloque = fallos_bloque + 1 if error else 0
+                    if fallos_bloque == 3:
+                        # Algunos equipos ignoran una solicitud múltiple en lugar de rechazarla.
+                        modo += 1
+                        fallos_bloque = 0
+                else:
+                    for registro in registros_vivos:
+                        if detener.is_set():
+                            return
+                        try:
+                            crudos[registro] = leer_individual(registro)
+                        except ErrorVariador as e:
+                            error = str(e)
+                    if not crudos and s.fuente == "modbus":
+                        modo = 0  # al recuperar el enlace, volver a probar la lectura más rápida
+
                 if detener.is_set():
                     return
-                if all(valor is None for valor in valores):
-                    loop.call_soon_threadsafe(al_perder, ultimo_error)
-                    detener.wait(espera)
-                    espera = min(espera * 2, 10.0)
-                    continue
-                try:
-                    estado_v = ESTADOS.get(variador.leer(6), "?")
-                except ErrorVariador:
-                    estado_v = None
-                if detener.is_set():
-                    return
-                espera = 1.0
-                loop.call_soon_threadsafe(al_leer, time.time(), valores, estado_v)
-                detener.wait(max(0.0, s.periodo_lectura_s - (time.monotonic() - inicio)))
+                valores = [par.a_valor(crudos[par.p]) if par.p in crudos else None for par in GRAFICADOS]
+                estado_v = ESTADOS.get(crudos[6], "?") if 6 in crudos else None
+                loop.call_soon_threadsafe(al_leer, time.time(), valores, estado_v, error)
+                detener.wait(max(0.0, periodo - (time.monotonic() - inicio)))
         finally:
             variador.cerrar()
 

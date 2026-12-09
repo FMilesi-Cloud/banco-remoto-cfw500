@@ -4,12 +4,13 @@
 
 const $ = (id) => document.getElementById(id);
 const MAX_HISTORIA_S = 300;
+const ULTIMA_LECTURA_MS = 350;
 const COLORES = ["#3c4196", "#c62828", "#1a7f37", "#b26b00", "#1f77b4", "#d62728", "#2ca02c", "#9467bd", "#ff7f0e", "#17becf", "#8c564b", "#e377c2"];
 const VISIBLES_AL_INICIO = ["velocidad", "corriente", "frecuencia"];
 const num = (v, dec = 2) => v.toLocaleString("es-AR", { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
 const st = {
-  campos: [], xs: [], ys: [], graficos: [], tiles: [],
+  campos: [], xs: [], ys: [], graficos: [], tiles: [], ultimos: new Map(),
   pausado: false, sucio: false, ventana: 30, wsAbierto: false, ultimoEstado: null,
 };
 
@@ -51,7 +52,11 @@ function construir(campos) {
     u.className = "unidad";
     u.textContent = c.unidad;
     valor.append(n, u);
-    tile.append(nombre, valor);
+    const aviso = document.createElement("span");
+    aviso.className = "aviso-lectura";
+    aviso.textContent = "Última lectura";
+    aviso.hidden = true;
+    tile.append(nombre, valor, aviso);
     tile.onclick = () => {
       cont.hidden = !cont.hidden;
       tile.setAttribute("aria-pressed", String(!cont.hidden));
@@ -59,7 +64,9 @@ function construir(campos) {
       st.sucio = true;
     };
     $("valores").append(tile);
-    st.tiles.push(n);
+    st.tiles.push({ numero: n, aviso });
+    const ultimo = st.ultimos.get(c.p);
+    if (ultimo) n.textContent = num(ultimo.valor, c.dec);
 
     st.graficos.push(new uPlot({
       width: Math.max(cont.clientWidth - 16, 200), height: 150,
@@ -72,6 +79,7 @@ function construir(campos) {
     }, [[], []], cont));
   });
   ajustarGraficos();
+  marcarLecturas();
 }
 
 function ajustarGraficos() {
@@ -82,10 +90,22 @@ function ajustarGraficos() {
 }
 new ResizeObserver(ajustarGraficos).observe($("graficos"));
 
-function agregar(m) {
+function agregar(m, enVivo = true) {
   if (m.v.length !== st.campos.length) return;
   st.xs.push(m.ts);
-  m.v.forEach((v, i) => st.ys[i].push(v));
+  m.v.forEach((v, i) => {
+    st.ys[i].push(v);
+    const campo = st.campos[i];
+    const anterior = st.ultimos.get(campo.p);
+    if (v != null && (enVivo || !anterior || m.ts > anterior.ts)) {
+      const ultimo = { ts: m.ts, recibido: enVivo ? performance.now() : -Infinity, valor: v };
+      st.ultimos.set(campo.p, ultimo);
+      st.tiles[i].numero.textContent = num(v, campo.dec);
+    } else if (enVivo && anterior) {
+      anterior.recibido = -Infinity;
+    }
+  });
+  marcarLecturas();
   let cortar = 0;
   while (cortar < st.xs.length && st.xs[cortar] < m.ts - MAX_HISTORIA_S) cortar++;
   if (cortar) { st.xs.splice(0, cortar); st.ys.forEach((y) => y.splice(0, cortar)); }
@@ -100,15 +120,20 @@ function dibujar() {  // como máximo una vez por cuadro, aunque lleguen muchas 
       g.setData([st.xs, st.ys[i]], false);
       g.setScale("x", { min: ultimo - st.ventana, max: ultimo });
     });
-    st.ys.forEach((y, i) => {
-      const v = y[y.length - 1];
-      st.tiles[i].textContent = v == null ? "—" : num(v, st.campos[i].dec);
-    });
     st.sucio = false;
   }
   requestAnimationFrame(dibujar);
 }
 requestAnimationFrame(dibujar);
+
+function marcarLecturas() {
+  const ahora = performance.now();
+  st.campos.forEach((campo, i) => {
+    const ultimo = st.ultimos.get(campo.p);
+    st.tiles[i].aviso.hidden = !ultimo || (st.wsAbierto && ahora - ultimo.recibido <= ULTIMA_LECTURA_MS);
+  });
+}
+setInterval(marcarLecturas, 150);
 
 function mostrarEstado(e) {
   st.ultimoEstado = e;
@@ -120,6 +145,9 @@ function mostrarEstado(e) {
   $("enlace").textContent = texto;
   $("enlace").className = `pill ${clase}`;
   $("enlace").title = e.error || "";
+  const tasa = $("tasa");
+  tasa.hidden = !st.wsAbierto || e.hz == null;
+  if (!tasa.hidden) tasa.textContent = `${num(e.hz, 1)} Hz · muestras completas`;
   const ev = $("estado-variador");
   ev.hidden = !(st.wsAbierto && e.recibiendo_datos && e.estado_variador);
   ev.textContent = e.estado_variador || "";
@@ -134,13 +162,14 @@ function conectar() {
   ws.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.tipo === "muestra") agregar(m);
-    else if (m.tipo === "historial") m.muestras.forEach(agregar);
+    else if (m.tipo === "historial") m.muestras.forEach((muestra) => agregar(muestra, false));
     else if (m.tipo === "encabezado") construir(m.campos);
     else if (m.tipo === "estado") mostrarEstado(m);
   };
   ws.onclose = () => {
     st.wsAbierto = false;
     mostrarEstado(st.ultimoEstado || {});
+    marcarLecturas();
     setTimeout(conectar, espera);
     espera = Math.min(espera * 2, 10000);
   };
