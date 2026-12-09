@@ -36,6 +36,10 @@ class SinComunicacion(ErrorVariador):
     """No hay diálogo con el variador: puerto, cable, configuración serie o ruido."""
 
 
+class PuertoNoDisponible(SinComunicacion):
+    """Windows no permite abrir o usar el puerto serie."""
+
+
 def crc16(datos: bytes) -> int:
     crc = 0xFFFF
     for b in datos:
@@ -94,9 +98,13 @@ class VariadorModbus:
     def _pedir_una_vez(self, registro: int, cantidad: int) -> bytes:
         trama = con_crc(bytes([self.direccion, 3]) + registro.to_bytes(2, "big") + cantidad.to_bytes(2, "big"))
         with self._lock:
-            try:
-                if self._ser is None:
+            if self._ser is None:
+                try:
                     self._ser = self._abrir_puerto()
+                except (serial.SerialException, OSError) as e:
+                    raise PuertoNoDisponible(f"No se pudo abrir {self.descripcion}. "
+                                             f"Puertos detectados: {puertos_serie()}. Detalle: {e}") from e
+            try:
                 espera = self._proximo_pedido - time.monotonic()
                 if espera > 0:
                     time.sleep(espera)
@@ -109,19 +117,22 @@ class VariadorModbus:
                     r += self._ser.read(2 * cantidad)
             except (serial.SerialException, OSError) as e:
                 self._cerrar_sin_lock()
-                raise SinComunicacion(f"no se pudo abrir {self.descripcion.split()[0]} (¿lo tiene abierto otro programa, "
-                                      f"como VS Code, SuperDrive o WPS? puertos de esta PC: {puertos_serie()}): {e}") from e
+                raise PuertoNoDisponible(f"Se interrumpió el acceso al puerto {self.descripcion}: {e}") from e
             finally:
                 self._proximo_pedido = time.monotonic() + self._silencio_s
         # Respuesta de excepción: dirección, función + 0x80, código, CRC (5 bytes).
         if len(r) >= 5 and r[0] == self.direccion and r[1] == 0x83 and crc16(r[:5]) == 0:
             error = RangoNoDisponible if r[2] in (2, 3) else ErrorVariador
             raise error(EXCEPCIONES.get(r[2], f"excepción Modbus {r[2]}"))
+        if not r:
+            raise SinComunicacion(f"El variador no responde en {self.descripcion}. "
+                                  "Verificá el enlace RS-485 y la configuración Modbus RTU.")
         if len(r) != 5 + 2 * cantidad:
-            raise SinComunicacion(f"el variador no responde en {self.descripcion} (¿es el COM del conversor? "
-                                  f"puertos de esta PC: {puertos_serie()}. ¿Cable A/B, P0308, P0310, P0311, P0312=2?)")
+            raise SinComunicacion(f"Respuesta Modbus incompleta en {self.descripcion}: "
+                                  f"{len(r)} de {5 + 2 * cantidad} bytes recibidos.")
         if crc16(r) != 0 or r[0] != self.direccion or r[1] != 3 or r[2] != 2 * cantidad:
-            raise SinComunicacion("respuesta corrupta (ruido o configuración serie distinta)")
+            raise SinComunicacion(f"Respuesta Modbus inválida en {self.descripcion} "
+                                  "(CRC, dirección, función o longitud no coinciden).")
         return r
 
     def cerrar(self) -> None:

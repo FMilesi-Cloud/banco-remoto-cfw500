@@ -16,7 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from .config import Settings
 from .parametros import ESTADOS, GRAFICADOS
-from .variador import ErrorVariador, RangoNoDisponible, VariadorModbus, VariadorSimulado
+from .variador import ErrorVariador, PuertoNoDisponible, RangoNoDisponible, VariadorModbus, VariadorSimulado
 
 log = logging.getLogger(__name__)
 STATIC = Path(__file__).parent / "static"
@@ -24,6 +24,8 @@ TAM_COLA_CLIENTE = 500
 PERIODO_MAXIMO_S = 0.08
 VENTANA_TASA_S = 2.0
 REPROBAR_RANGO_S = 5.0
+PAUSA_RECONEXION_S = 1.0
+REGISTRO_RECONEXION = 2
 # P0004 y P0008 no se muestran. Si el equipo rechaza alguno, consultar rangos que los omiten.
 RANGOS_TELEMETRIA = (
     ((1, 9),),
@@ -106,9 +108,31 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         validado = None
         fallos_bloque = 0
         proxima_prueba = time.monotonic() + REPROBAR_RANGO_S
+        ultimo_dato = time.monotonic()
+        reconectar = False
         try:
             while not detener.is_set():
                 inicio = time.monotonic()
+                if reconectar:
+                    variador.cerrar()
+                    try:
+                        velocidad = leer_individual(REGISTRO_RECONEXION)
+                    except ErrorVariador as e:
+                        if detener.is_set():
+                            return
+                        loop.call_soon_threadsafe(al_leer, time.time(), [None] * len(GRAFICADOS), None,
+                                                 str(e), "Reconectando", False)
+                        detener.wait(PAUSA_RECONEXION_S)
+                        continue
+                    if detener.is_set():
+                        return
+                    emitir_parcial(loop, {REGISTRO_RECONEXION: velocidad})
+                    ultimo_dato = time.monotonic()
+                    modo = validado if validado is not None else max(minimo, modo)
+                    fallos_bloque = 0
+                    reconectar = False
+                    continue
+
                 prueba = modo > minimo and inicio >= proxima_prueba
                 elegido = minimo if prueba else modo
                 if prueba:
@@ -116,6 +140,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                 error = None
                 crudos = {}
                 parciales = s.fuente == "modbus" and elegido != 0
+                puerto_no_disponible = False
                 if elegido < individual:
                     modo_lectura = f"{len(RANGOS_TELEMETRIA[elegido])} bloque(s)"
                     for primero, cantidad in RANGOS_TELEMETRIA[elegido]:
@@ -123,6 +148,10 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                             return
                         try:
                             datos = variador.leer_bloque(primero, cantidad, intentos=1)
+                        except PuertoNoDisponible as e:
+                            error = str(e)
+                            puerto_no_disponible = True
+                            break
                         except RangoNoDisponible as e:
                             error = str(e)
                             if elegido == minimo:
@@ -145,6 +174,10 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                             return
                         try:
                             crudos[registro] = leer_individual(registro)
+                        except PuertoNoDisponible as e:
+                            error = str(e)
+                            puerto_no_disponible = True
+                            break
                         except ErrorVariador as e:
                             error = str(e)
                         else:
@@ -166,8 +199,13 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                     return
                 valores = [par.a_valor(crudos[par.p]) if par.p in crudos else None for par in GRAFICADOS]
                 estado_v = ESTADOS.get(crudos[6], "?") if 6 in crudos else None
-                if not prueba or completo:
-                    loop.call_soon_threadsafe(al_leer, time.time(), valores, estado_v, error, modo_lectura, parciales)
+                if any(valor is not None for valor in valores):
+                    ultimo_dato = time.monotonic()
+                elif s.fuente == "modbus" and (puerto_no_disponible or time.monotonic() - ultimo_dato >= s.sin_datos_tras_s):
+                    reconectar = True
+                if not prueba or completo or reconectar:
+                    modo_visible = "Reconectando" if reconectar else modo_lectura
+                    loop.call_soon_threadsafe(al_leer, time.time(), valores, estado_v, error, modo_visible, parciales)
                 detener.wait(max(0.0, periodo - (time.monotonic() - inicio)))
         finally:
             variador.cerrar()

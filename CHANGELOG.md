@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.5] - 2026-12-09
+
+- Ante una pérdida total de datos el monitor reabre el puerto serie y prueba una lectura de velocidad antes de retomar la telemetría.
+- Cuando aparece «Sin comunicación con el variador», la pantalla indica si el puerto no se pudo abrir, si el equipo no contestó o si la respuesta llegó incompleta o inválida. Se conserva la configuración de COM7.
+
 ## [v1.1.4] - 2026-12-09
 
 - Si se pierden respuestas de forma intermitente, el monitor mantiene el modo de lectura rápido que ya funcionó. Si tuvo que pasar a un modo más lento por falta de respuesta, vuelve a comprobar periódicamente si puede usar el rápido.

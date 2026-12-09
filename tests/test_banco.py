@@ -200,6 +200,48 @@ def test_monitor_recupera_bloque_rapido_tras_tres_perdidas(monkeypatch):
     assert all(t[:6] == bytes.fromhex("010300010009") for t in falso.tramas)
 
 
+def test_monitor_reabre_el_puerto_tras_una_perdida_total(monkeypatch):
+    desconectado = CFW500Falso({}, mudo=True)
+    recuperado = CFW500Falso(dict.fromkeys(range(1, 10), 1))
+    puertos = iter([desconectado, recuperado])
+
+    def abrir_puerto(*args, **kwargs):
+        return next(puertos)
+
+    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=abrir_puerto))
+    s = Settings(_env_file=None, fuente="modbus", periodo_lectura_s=0.05, sin_datos_tras_s=0.075)
+    with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
+        velocidad_recibida = False
+        for _ in range(20):
+            mensaje = ws.receive_json()
+            if mensaje["tipo"] == "lectura" and mensaje["valores"] == {"P0002": 1}:
+                velocidad_recibida = True
+            if mensaje["tipo"] == "muestra" and None not in mensaje["v"]:
+                break
+        else:
+            pytest.fail("no se recuperaron las muestras completas")
+    assert velocidad_recibida
+    assert recuperado.tramas[0][:6] == bytes.fromhex("010300020001")
+    assert any(int.from_bytes(trama[4:6], "big") > 1 for trama in recuperado.tramas[1:])
+
+
+def test_modbus_distingue_error_al_abrir_y_respuesta_incompleta():
+    def ocupado(*args, **kwargs):
+        raise OSError("acceso denegado")
+
+    v = VariadorModbus("COM7", 19200, "E", 1, 1, 0.1, abrir_puerto=ocupado)
+    with pytest.raises(SinComunicacion, match="No se pudo abrir COM7"):
+        v.leer(2)
+
+    class PuertoTruncado(CFW500Falso):
+        def write(self, trama):
+            super().write(trama)
+            self.resp = self.resp[:4]
+
+    with pytest.raises(SinComunicacion, match="4 de 7 bytes recibidos"):
+        modbus(PuertoTruncado({2: 1})).leer(2, intentos=1)
+
+
 def test_websocket_manda_variables(cliente):
     with cliente.websocket_connect("/ws") as ws:
         primeros = [ws.receive_json() for _ in range(3)]

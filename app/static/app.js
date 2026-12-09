@@ -149,6 +149,9 @@ function mostrarEstado(e) {
   $("enlace").textContent = texto;
   $("enlace").className = `pill ${clase}`;
   $("enlace").title = e.error || "";
+  const detalle = $("detalle-enlace");
+  detalle.textContent = st.wsAbierto && !e.recibiendo_datos ? e.error || "" : "";
+  detalle.hidden = !detalle.textContent;
   const tasa = $("tasa");
   tasa.hidden = !st.wsAbierto || e.hz == null;
   if (!tasa.hidden) {
