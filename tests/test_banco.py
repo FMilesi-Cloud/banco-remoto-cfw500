@@ -5,15 +5,15 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import crear_app
-from app.parametros import POR_NUMERO
 from app.variador import ErrorVariador, SinComunicacion, VariadorModbus, con_crc, crc16
 
 
 class CFW500Falso:
-    """Puerto serie de mentira que contesta Modbus RTU como el variador (función 03)."""
+    """Puerto serie de mentira que contesta Modbus RTU como el variador (funciones 03 y 06)."""
 
-    def __init__(self, regs: dict[int, int], mudo: bool = False) -> None:
+    def __init__(self, regs: dict[int, int], mudo: bool = False, *, modo_escritura="normal") -> None:
         self.regs, self.mudo, self.resp, self.tramas = dict(regs), mudo, b"", []
+        self.modo_escritura = modo_escritura
 
     def reset_input_buffer(self):
         self.resp = b""
@@ -22,10 +22,21 @@ class CFW500Falso:
         assert crc16(trama) == 0, "la trama tiene que salir con CRC válido"
         self.tramas.append(trama)
         dire, fn = trama[0], trama[1]
-        assert fn == 3, "el monitor solo debe enviar lecturas Modbus"
         reg = int.from_bytes(trama[2:4], "big")
         if self.mudo or dire != 1:
             return
+        if fn == 6:
+            if self.modo_escritura == "rechazada":
+                self.resp = con_crc(bytes([dire, 0x86, 3]))
+                return
+            if self.modo_escritura != "sin_efecto":
+                self.regs[reg] = int.from_bytes(trama[4:6], "big")
+            if self.modo_escritura != "sin_acuse":
+                self.resp = trama
+            if self.modo_escritura == "sin_lectura_posterior":
+                self.mudo = True
+            return
+        assert fn == 3
         cantidad = int.from_bytes(trama[4:6], "big")
         registros = range(reg, reg + cantidad)
         if any(numero not in self.regs for numero in registros):
@@ -56,7 +67,7 @@ def test_modbus_lee():
     v = modbus(falso)
     assert v.leer(2) == 1450
     assert falso.tramas[-1][:6] == bytes.fromhex("010300020001")
-    assert POR_NUMERO[9].a_valor(v.leer(9)) == -1.0  # torque con signo, 1 decimal
+    assert v.leer(9) == 0xFFF6
 
 
 def test_modbus_respeta_el_silencio_entre_tramas():
@@ -117,114 +128,6 @@ def test_modbus_reintenta_si_se_pierde_una_respuesta():
     assert modbus(Flojo({23: 7})).leer(23) == 7
 
 
-@pytest.fixture
-def cliente():
-    s = Settings(_env_file=None, fuente="simulador", periodo_lectura_s=0.05)
-    with TestClient(crear_app(s)) as c:
-        yield c
-
-
-@pytest.mark.parametrize("modo", ["completo", "sin_p8", "sin_p4_ni_p8", "individual"])
-def test_monitor_modbus_solo_envia_lecturas(monkeypatch, modo):
-    registros = {1: 1500, 2: 1450, 3: 25, 5: 500, 6: 1, 7: 380, 9: 0xFFF6}
-    if modo in ("completo", "sin_p8"):
-        registros[4] = 0
-    if modo == "completo":
-        registros[8] = 0
-
-    class Puerto(CFW500Falso):
-        def write(self, trama):
-            super().write(trama)
-            if modo == "individual" and int.from_bytes(trama[4:6], "big") > 1:
-                self.resp = con_crc(bytes([1, 0x83, 2]))
-
-    falso = Puerto(registros)
-
-    def abrir_puerto(puerto, *args, **kwargs):
-        assert puerto == "COM7"
-        return falso
-
-    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=abrir_puerto))
-    s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", periodo_lectura_s=0.25)
-    with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
-        muestras = []
-        lecturas = {}
-        for _ in range(30):
-            msg = ws.receive_json()
-            if msg["tipo"] == "lectura":
-                lecturas.update(msg["valores"])
-            if msg["tipo"] == "muestra" and None not in msg["v"]:
-                assert msg["v"] == [1500, 1450, 2.5, 50.0, 380, -1.0]
-                muestras.append(msg["ts"])
-                if len(muestras) == (12 if modo == "completo" else 2):
-                    break
-        else:
-            pytest.fail("faltaron muestras del variador")
-    assert all(trama[1] == 3 for trama in falso.tramas)
-    assert falso.tramas[0][:6] == bytes.fromhex("010300010009")
-    if modo == "completo":
-        assert all(trama[:6] == falso.tramas[0][:6] for trama in falso.tramas)
-        assert (len(muestras) - 1) / (muestras[-1] - muestras[0]) >= 10
-    else:
-        assert lecturas == {"P0001": 1500, "P0002": 1450, "P0003": 2.5, "P0005": 50.0, "P0007": 380, "P0009": -1.0}
-        tramas = {(int.from_bytes(t[2:4], "big"), int.from_bytes(t[4:6], "big")) for t in falso.tramas}
-        esperado = {
-            "sin_p8": {(1, 7), (9, 1)},
-            "sin_p4_ni_p8": {(1, 3), (5, 3), (9, 1)},
-            "individual": {(p, 1) for p in (1, 2, 3, 5, 6, 7, 9)},
-        }
-        assert esperado[modo] <= tramas
-
-
-def test_monitor_recupera_bloque_rapido_tras_tres_perdidas(monkeypatch):
-    class PuertoIntermitente(CFW500Falso):
-        def write(self, trama):
-            super().write(trama)
-            if 2 <= len(self.tramas) <= 4:
-                self.resp = b""
-
-    falso = PuertoIntermitente(dict.fromkeys(range(1, 10), 1))
-    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=lambda *a, **k: falso))
-    s = Settings(_env_file=None, fuente="modbus", periodo_lectura_s=0.05)
-    with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
-        muestras = []
-        for _ in range(15):
-            msg = ws.receive_json()
-            if msg["tipo"] == "historial":
-                muestras.extend(muestra["v"] for muestra in msg["muestras"])
-            elif msg["tipo"] == "muestra":
-                muestras.append(msg["v"])
-            if len(muestras) >= 5:
-                break
-    assert [None not in muestra for muestra in muestras[:5]] == [True, False, False, False, True]
-    assert all(t[:6] == bytes.fromhex("010300010009") for t in falso.tramas)
-
-
-def test_monitor_reabre_el_puerto_tras_una_perdida_total(monkeypatch):
-    desconectado = CFW500Falso({}, mudo=True)
-    recuperado = CFW500Falso(dict.fromkeys(range(1, 10), 1))
-    puertos = iter([desconectado, recuperado])
-
-    def abrir_puerto(*args, **kwargs):
-        return next(puertos)
-
-    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=abrir_puerto))
-    s = Settings(_env_file=None, fuente="modbus", periodo_lectura_s=0.05, sin_datos_tras_s=0.075)
-    with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
-        velocidad_recibida = False
-        for _ in range(20):
-            mensaje = ws.receive_json()
-            if mensaje["tipo"] == "lectura" and mensaje["valores"] == {"P0002": 1}:
-                velocidad_recibida = True
-            if mensaje["tipo"] == "muestra" and None not in mensaje["v"]:
-                break
-        else:
-            pytest.fail("no se recuperaron las muestras completas")
-    assert velocidad_recibida
-    assert recuperado.tramas[0][:6] == bytes.fromhex("010300020001")
-    assert any(int.from_bytes(trama[4:6], "big") > 1 for trama in recuperado.tramas[1:])
-
-
 def test_modbus_distingue_error_al_abrir_y_respuesta_incompleta():
     def ocupado(*args, **kwargs):
         raise OSError("acceso denegado")
@@ -242,29 +145,81 @@ def test_modbus_distingue_error_al_abrir_y_respuesta_incompleta():
         modbus(PuertoTruncado({2: 1})).leer(2, intentos=1)
 
 
-def test_websocket_manda_variables(cliente):
-    with cliente.websocket_connect("/ws") as ws:
-        primeros = [ws.receive_json() for _ in range(3)]
-        assert [m["tipo"] for m in primeros] == ["estado", "encabezado", "historial"]
-        for _ in range(20):
-            m = ws.receive_json()
-            if m["tipo"] == "muestra":
-                assert len(m["v"]) == 6  # referencia, velocidad, corriente, frecuencia, tensión, torque
-                assert None not in m["v"]
-                break
-        else:
-            pytest.fail("no llegaron muestras")
+@pytest.fixture
+def puerto(monkeypatch):
+    falso = CFW500Falso({100: 50, 101: 50, 133: 90, 134: 1500})
+    monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=lambda *a, **k: falso))
+    return falso
 
 
-def test_pagina_de_solo_lectura(cliente):
-    r = cliente.get("/")
+@pytest.fixture
+def cliente(puerto):
+    s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", pausa_s=0)
+    with TestClient(crear_app(s)) as c:
+        yield c
+
+
+def test_aplica_y_verifica_con_una_lectura_del_equipo(cliente, puerto):
+    assert cliente.get("/").status_code == 200
+    assert cliente.get("/api/info").json()["fuente"] == "modbus"
+    assert puerto.tramas == []  # abrir la página no inicia un sondeo
+    r = cliente.post("/api/parametros/100", json={"valor": "4.5"})
     assert r.status_code == 200
-    assert "Variables del variador en vivo" in r.text
-    assert "logo-utn-frra.png" in r.text
-    for ruta in ("/api/parametros", "/api/tablero", "/api/grabaciones", "/camara/motor", "/tablero.js"):
-        assert cliente.get(ruta).status_code == 404
-    for ruta in ("/api/parametros/100", "/api/parametros/restablecer", "/api/tablero", "/api/grabacion/iniciar"):
-        assert cliente.post(ruta).status_code in (404, 405)
+    assert r.json() == {"codigo": "P0100", "estado": "confirmado", "anterior": 5,
+                        "solicitado": 4.5, "leido": 4.5, "unidad": "s", "fuente": "modbus"}
+    assert [t[:6].hex() for t in puerto.tramas] == ["010300640001", "01060064002d", "010300640001"]
+    puerto.tramas.clear()
+    r = cliente.post("/api/parametros/100", json={"valor": "4.5"})
+    assert r.json()["estado"] == "sin_cambio"
+    assert [t[1] for t in puerto.tramas] == [3]
+
+
+@pytest.mark.parametrize(("modo", "codigo"), [
+    ("sin_efecto", 200), ("sin_acuse", 200), ("rechazada", 409), ("sin_lectura_posterior", 503),
+])
+def test_resultado_sigue_la_lectura_posterior(cliente, puerto, modo, codigo):
+    puerto.modo_escritura = modo
+    r = cliente.post("/api/parametros/101", json={"valor": "7"})
+    assert r.status_code == codigo
+    assert [t[1] for t in puerto.tramas].count(6) == 1
+    if modo == "sin_efecto":
+        assert (r.json()["estado"], r.json()["leido"]) == ("no_coincide", 5)
+    elif modo == "sin_acuse":
+        assert (r.json()["estado"], r.json()["leido"]) == ("confirmado", 7)
+    elif modo == "rechazada":
+        assert "rechazó la escritura" in r.json()["detail"]
+    else:
+        assert "pudo haber cambiado" in r.json()["detail"]
+
+
+def test_valida_parametro_rango_y_origen_antes_de_escribir(cliente, puerto):
+    for p, valor in ((682, "1"), (100, "1.9"), (100, "30.1"), (100, "4.55"), (133, "100.5")):
+        r = cliente.post(f"/api/parametros/{p}", json={"valor": valor})
+        assert r.status_code == 422
+    assert cliente.post("/api/parametros/100", json={"valor": 6},
+                        headers={"Origin": "https://otro.example"}).status_code == 403
+    assert puerto.tramas == []
+    puerto.regs[134] = 600
+    assert cliente.post("/api/parametros/133", json={"valor": 600}).status_code == 422
+    assert [t[1] for t in puerto.tramas] == [3, 3]
+
+
+def test_si_falla_la_lectura_previa_no_escribe(cliente, puerto):
+    puerto.mudo = True
+    r = cliente.post("/api/parametros/100", json={"valor": 6})
+    assert r.status_code == 503
+    assert "No se envió la escritura" in r.json()["detail"]
+    assert all(t[1] == 3 for t in puerto.tramas)
+
+
+def test_pantalla_y_escritura_en_simulador():
+    with TestClient(crear_app(Settings(_env_file=None, fuente="simulador"))) as c:
+        r = c.get("/")
+        assert r.status_code == 200
+        assert "Aplicar y verificar" in r.text and "logo-utn-frra.png" in r.text
+        assert "Variables del variador en vivo" not in r.text
+        r = c.post("/api/parametros/100", json={"valor": "7"})
+        assert (r.json()["estado"], r.json()["fuente"], r.json()["leido"]) == ("confirmado", "simulador", 7)
 
 
 def test_env_example_se_carga():

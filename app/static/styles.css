@@ -13,14 +13,13 @@ body {
 }
 h1 { font-size: 1.25rem; margin: 0; color: var(--utn-oscuro); }
 .sutil { color: var(--sutil); font-size: .85rem; font-weight: 400; }
-button, select {
+button, input {
   font: inherit; padding: 6px 14px; border-radius: 6px;
   border: 1px solid var(--borde); background: var(--panel); color: var(--texto);
 }
 button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--utn); }
 button:disabled { opacity: .5; cursor: not-allowed; }
-button.chico, select { padding: 3px 10px; font-size: .85rem; }
 :focus-visible { outline: 2px solid var(--utn); outline-offset: 2px; }
 .pill { padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--sutil); }
 .pill-ok { background: var(--ok); }
@@ -44,27 +43,29 @@ button.chico, select { padding: 3px 10px; font-size: .85rem; }
 .franja, .encabezado { padding-left: max(24px, calc((100% - 1440px) / 2 + 24px)); padding-right: max(24px, calc((100% - 1440px) / 2 + 24px)); }
 .estados { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* Variables en vivo */
-.contenido { max-width: 1440px; margin: 0 auto; padding: 16px 24px 8px; }
-.titulo-bloque { font-size: 1rem; margin: 0 0 8px; color: var(--utn-oscuro); }
-.controles-graficos { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; }
-.valores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-.tile {
-  text-align: left; display: grid; gap: 4px; padding: 10px 14px; border-radius: 10px;
-  border: 1px solid var(--borde); background: var(--panel);
+/* Formulario de parámetros */
+.contenido { max-width: 1440px; margin: 0 auto; padding: 24px 24px 8px; }
+.panel-parametro {
+  max-width: 620px; margin: 0 auto; padding: clamp(18px, 4vw, 30px);
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
 }
-.tile[aria-pressed="true"] { border-color: var(--utn); box-shadow: inset 0 3px 0 var(--utn); }
-.tile .nombre { color: var(--sutil); font-size: .78rem; }
-.tile .valor { font-size: 1.7rem; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--texto); }
-.tile .unidad { font-size: .85rem; color: var(--sutil); margin-left: 4px; font-weight: 400; }
-.detalle-enlace { margin: 0 0 12px; color: var(--error); font-size: .9rem; overflow-wrap: anywhere; }
-.aviso-lectura { color: var(--sutil); font-size: .75rem; }
-.graficos { display: grid; gap: 8px; }
-.grafico { border: 1px solid var(--borde); border-radius: 8px; padding: 8px; overflow: hidden; }
+.titulo-bloque { font-size: 1.2rem; margin: 0 0 18px; color: var(--utn-oscuro); }
+form { display: grid; gap: 16px; justify-items: start; }
+.campo { width: 100%; display: grid; gap: 6px; }
+.campo label { font-size: .95rem; font-weight: 600; }
+.campo input { width: 100%; min-height: 42px; }
+.ayuda { margin: 0; }
+#aplicar { background: var(--utn); color: #fff; min-height: 42px; font-weight: 600; }
+#aplicar:hover:not(:disabled) { background: var(--utn-oscuro); }
+.resultado {
+  margin: 18px 0 0; padding: 10px 14px; border-left: 4px solid var(--utn); border-radius: 4px;
+  background: #f0f0f8; overflow-wrap: anywhere;
+}
+.resultado.ok { border-color: var(--ok); background: #eaf6ed; }
+.resultado.error { border-color: var(--error); background: #fceeee; }
 .pie { text-align: center; color: var(--sutil); font-size: .8rem; padding: 16px; }
 
 @media (max-width: 800px) {
   .franja, .encabezado, .contenido { padding-left: 12px; padding-right: 12px; }
   .estados { margin-left: 0; }
-  .tile .valor { font-size: 1.35rem; }
 }

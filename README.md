@@ -2,7 +2,9 @@
 
 **UTN · Facultad Regional Rafaela — Laboratorio remoto**
 
-Monitor web de solo lectura del variador WEG CFW500. Muestra en vivo la referencia de velocidad, la velocidad del motor, la corriente, la frecuencia, la tensión de salida y el torque. El encabezado muestra el estado del enlace y del variador.
+Aplicación para editar y verificar un parámetro del variador WEG CFW500 por vez. Ingresá el número del parámetro y el nuevo valor, y pulsá **Aplicar y verificar**. La app lee el valor previo, escribe si hace falta y confirma el cambio leyendo de nuevo el registro.
+
+Se pueden editar las rampas de aceleración y desaceleración (P0100 y P0101) y los límites de velocidad (P0133 y P0134).
 
 ## Ejecutar en la PC del banco
 
@@ -10,10 +12,10 @@ Monitor web de solo lectura del variador WEG CFW500. Muestra en vivo la referenc
 2. Para conectar el variador real, configurá `BANCO_FUENTE=modbus` y `BANCO_PUERTO_SERIE=COM7` en `.env`. Usá los valores de comunicación del equipo para el resto de las opciones.
 3. Reiniciá la aplicación y abrí <http://localhost:8200>.
 
-En una instalación nueva, el simulador permite probar el monitor sin hardware. Para actualizar una instalación existente, ejecutá `ACTUALIZAR.cmd`. La configuración serie del banco se conserva.
+El simulador permite probar el formulario sin hardware. Para actualizar una instalación existente, ejecutá `ACTUALIZAR.cmd`. La configuración serie del banco se conserva.
 
 - [Instalación y diagnóstico del enlace](docs/INSTALACION.md)
-- [Alcance del monitor](docs/SEGURIDAD.md)
+- [Parámetros habilitados](docs/SEGURIDAD.md)
 - [Cambios por versión](CHANGELOG.md)
 
 ## Pruebas

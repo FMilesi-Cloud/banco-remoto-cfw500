@@ -1,6 +1,6 @@
-# Instalación del monitor CFW500
+# Instalación de la app del CFW500
 
-En Windows, instalá Python y ejecutá `INICIAR.cmd`. Al iniciar por primera vez, el script instala las dependencias y copia `.env.example` a `.env`. Abrí <http://localhost:8200>. El modo inicial usa datos simulados.
+En Windows, instalá Python y ejecutá `INICIAR.cmd`. Al iniciar por primera vez, el script instala las dependencias y copia `.env.example` a `.env`. Abrí <http://localhost:8200>. El modo inicial permite probar la edición con registros simulados.
 
 ## Comunicación con el variador
 
@@ -15,15 +15,15 @@ BANCO_BITS_PARADA=1
 BANCO_DIRECCION=1
 ```
 
-El puerto, la velocidad, la paridad, los bits de parada y la dirección tienen que coincidir con la instalación del banco y el equipo debe usar Modbus RTU. Reiniciá el servidor. La lectura empieza automáticamente y el navegador recibe las muestras por WebSocket.
+El puerto, la velocidad, la paridad, los bits de parada y la dirección tienen que coincidir con la instalación del banco y el equipo debe usar Modbus RTU. Reiniciá el servidor. La app usa el puerto serie cuando pulsás **Aplicar y verificar**.
 
-Si el indicador del encabezado muestra una pérdida de comunicación, pasá el mouse para ver el error. Para diagnosticar el enlace, cerrá la app y ejecutá `.venv\Scripts\python.exe probar_enlace.py` desde la carpeta del proyecto. El script compara la cantidad de fallos para diferentes pausas entre pedidos. La pausa del monitor se configura con `BANCO_PAUSA_S`.
+## Verificar un cambio
 
-## Frecuencia de lectura
+- **Cambiado y confirmado** indica que la lectura posterior coincidió con el valor pedido.
+- **Ya tenía** indica que la lectura previa encontró el valor pedido.
+- Si la lectura posterior falla, la pantalla indica que el valor pudo haber cambiado y que la verificación quedó pendiente.
 
-El monitor intenta completar una muestra de las seis variables cada 80 ms y muestra la tasa efectiva en el
-encabezado. Si el equipo requiere varios pedidos o hay pérdidas de comunicación, esa tasa puede bajar. Un valor
-identificado como «Última lectura» se mantiene visible hasta que llega una lectura nueva de esa variable.
+Para diagnosticar el enlace, cerrá la app y ejecutá `.venv\Scripts\python.exe probar_enlace.py` desde la carpeta del proyecto. El script compara la cantidad de fallos para diferentes pausas entre pedidos. La pausa se configura con `BANCO_PAUSA_S`.
 
 ## Actualizar
 
