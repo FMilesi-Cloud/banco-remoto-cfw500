@@ -1,16 +1,16 @@
-"""Lectura del CFW500 por Modbus RTU o con datos simulados."""
+"""Acceso al CFW500 por Modbus RTU o con registros simulados."""
 
 from __future__ import annotations
 
 import logging
-import math
 import threading
+from decimal import Decimal
 import time
 
 import serial
 from serial.tools.list_ports import comports
 
-from .parametros import POR_NUMERO
+from .parametros import EDITABLES
 
 log = logging.getLogger(__name__)
 
@@ -58,7 +58,7 @@ def puertos_serie() -> str:
 
 
 class VariadorModbus:
-    """Cliente Modbus RTU mínimo: función 03 (leer un registro)."""
+    """Cliente Modbus RTU mínimo: funciones 03 (lectura) y 06 (escritura individual)."""
 
     def __init__(self, puerto: str, baudios: int, paridad: str, bits_parada: int, direccion: int,
                  timeout_s: float, pausa_s: float = 0.0, abrir_puerto=serial.Serial) -> None:
@@ -83,6 +83,12 @@ class VariadorModbus:
         r = self._pedir(registro, cantidad, INTENTOS if intentos is None else intentos)
         return [int.from_bytes(r[i:i + 2], "big") for i in range(3, len(r) - 2, 2)]
 
+    def escribir(self, registro: int, crudo: int) -> None:
+        pdu = bytes([6]) + registro.to_bytes(2, "big") + crudo.to_bytes(2, "big")
+        respuesta = self._intercambiar(pdu, 8)
+        if respuesta[1:6] != pdu:
+            raise SinComunicacion("El acuse de escritura no coincide con el registro o valor enviado.")
+
     def _pedir(self, registro: int, cantidad: int, intentos: int) -> bytes:
         """Reintenta una lectura si no hay respuesta o llega corrupta."""
         for intento in range(1, intentos + 1):
@@ -96,7 +102,15 @@ class VariadorModbus:
         raise AssertionError("inalcanzable")
 
     def _pedir_una_vez(self, registro: int, cantidad: int) -> bytes:
-        trama = con_crc(bytes([self.direccion, 3]) + registro.to_bytes(2, "big") + cantidad.to_bytes(2, "big"))
+        pdu = bytes([3]) + registro.to_bytes(2, "big") + cantidad.to_bytes(2, "big")
+        respuesta = self._intercambiar(pdu, 5 + 2 * cantidad)
+        if respuesta[2] != 2 * cantidad:
+            raise SinComunicacion(f"La cantidad de registros recibida no coincide en {self.descripcion}.")
+        return respuesta
+
+    def _intercambiar(self, pdu: bytes, largo: int) -> bytes:
+        funcion = pdu[0]
+        trama = con_crc(bytes([self.direccion]) + pdu)
         with self._lock:
             if self._ser is None:
                 try:
@@ -114,23 +128,23 @@ class VariadorModbus:
                 # timeout entero por los bytes que nunca llegan; si no, se lee el resto.
                 r = self._ser.read(5)
                 if len(r) == 5 and not r[1] & 0x80:
-                    r += self._ser.read(2 * cantidad)
+                    r += self._ser.read(largo - 5)
             except (serial.SerialException, OSError) as e:
                 self._cerrar_sin_lock()
                 raise PuertoNoDisponible(f"Se interrumpió el acceso al puerto {self.descripcion}: {e}") from e
             finally:
                 self._proximo_pedido = time.monotonic() + self._silencio_s
         # Respuesta de excepción: dirección, función + 0x80, código, CRC (5 bytes).
-        if len(r) >= 5 and r[0] == self.direccion and r[1] == 0x83 and crc16(r[:5]) == 0:
+        if len(r) >= 5 and r[0] == self.direccion and r[1] == funcion | 0x80 and crc16(r[:5]) == 0:
             error = RangoNoDisponible if r[2] in (2, 3) else ErrorVariador
             raise error(EXCEPCIONES.get(r[2], f"excepción Modbus {r[2]}"))
         if not r:
             raise SinComunicacion(f"El variador no responde en {self.descripcion}. "
                                   "Verificá el enlace RS-485 y la configuración Modbus RTU.")
-        if len(r) != 5 + 2 * cantidad:
+        if len(r) != largo:
             raise SinComunicacion(f"Respuesta Modbus incompleta en {self.descripcion}: "
-                                  f"{len(r)} de {5 + 2 * cantidad} bytes recibidos.")
-        if crc16(r) != 0 or r[0] != self.direccion or r[1] != 3 or r[2] != 2 * cantidad:
+                                  f"{len(r)} de {largo} bytes recibidos.")
+        if crc16(r) != 0 or r[0] != self.direccion or r[1] != funcion:
             raise SinComunicacion(f"Respuesta Modbus inválida en {self.descripcion} "
                                   "(CRC, dirección, función o longitud no coinciden).")
         return r
@@ -149,29 +163,16 @@ class VariadorModbus:
 
 
 class VariadorSimulado:
-    """Serie de ejemplo para ver el monitor sin conectar hardware."""
+    """Registros en memoria para probar la edición sin hardware."""
 
     def __init__(self) -> None:
-        self._inicio = time.monotonic()
+        self._registros = {p: par.a_crudo(Decimal(par.defecto)) for p, par in EDITABLES.items()}
 
     def leer(self, registro: int) -> int:
-        if registro == 6:
-            return 1  # En marcha
-        par = POR_NUMERO.get(registro)
-        if par is None:
-            raise ErrorVariador(EXCEPCIONES[2])
-        fase = (time.monotonic() - self._inicio) / 4
-        referencia = 1000 + 300 * math.sin(fase)
-        velocidad = 1000 + 300 * math.sin(fase - 0.2)
-        valores = {
-            1: referencia,
-            2: velocidad,
-            3: 0.9 + 0.2 * math.cos(fase),
-            5: velocidad / 30,
-            7: velocidad / 1500 * 380,
-            9: 30 + 12 * math.cos(fase),
-        }
-        return par.a_crudo(valores[registro])
+        return self._registros[registro]
+
+    def escribir(self, registro: int, crudo: int) -> None:
+        self._registros[registro] = crudo
 
     def cerrar(self) -> None:
         pass

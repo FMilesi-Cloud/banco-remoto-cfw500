@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.6] - 2026-12-09
+
+- Se conserva el encabezado de la UTN y se reemplaza la telemetría en vivo por una pantalla para cambiar un parámetro por vez. Los parámetros habilitados son P0100, P0101, P0133 y P0134.
+- «Aplicar y verificar» muestra si el cambio quedó confirmado por una lectura del variador, si el valor ya estaba aplicado o si la verificación falló. La configuración de COM7 se conserva.
+
 ## [v1.1.5] - 2026-12-09
 
 - Ante una pérdida total de datos el monitor reabre el puerto serie y prueba una lectura de velocidad antes de retomar la telemetría.

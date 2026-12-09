@@ -4,7 +4,6 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Laboratorio remoto · UTN FRRA</title>
-  <link rel="stylesheet" href="vendor/uPlot.min.css">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -19,33 +18,31 @@
     </div>
     <div class="titulo">
       <h1>Banco de motores · Variador WEG CFW500</h1>
-      <p>Monitoreo remoto del variador</p>
+      <p>Ajuste de parámetros del variador</p>
     </div>
     <div class="estados">
-      <span id="enlace" class="pill" role="status">Conectando…</span>
-      <span id="estado-variador" class="pill" hidden></span>
-      <span id="tasa" class="sutil" hidden></span>
+      <span id="enlace" class="pill" role="status">En espera</span>
     </div>
   </header>
 
   <main class="contenido">
-    <section class="bloque" aria-labelledby="t-vivo">
-      <h2 id="t-vivo" class="titulo-bloque">Variables del variador en vivo
-        <span class="sutil">· tocá una para mostrar u ocultar su gráfico</span></h2>
-      <p id="detalle-enlace" class="detalle-enlace" role="status" hidden></p>
-      <div id="valores" class="valores"></div>
-      <div class="controles-graficos">
-        <button id="btn-pausa" type="button" class="chico">Pausar</button>
-        <label class="sutil">Ventana
-          <select id="ventana">
-            <option value="10">10 s</option>
-            <option value="30" selected>30 s</option>
-            <option value="60">1 min</option>
-            <option value="300">5 min</option>
-          </select>
-        </label>
-      </div>
-      <div id="graficos" class="graficos"></div>
+    <section class="panel-parametro" aria-labelledby="t-parametro">
+      <h2 id="t-parametro" class="titulo-bloque">Editar parámetro</h2>
+      <form id="form-parametro">
+        <div class="campo">
+          <label for="parametro">Número de parámetro</label>
+          <input id="parametro" name="parametro" list="parametros" inputmode="numeric" placeholder="Ej. 0100" required>
+          <datalist id="parametros"></datalist>
+          <p class="sutil ayuda" id="ayuda-parametro">Habilitados P0100, P0101, P0133 y P0134.</p>
+        </div>
+        <div class="campo">
+          <label for="valor">Nuevo valor</label>
+          <input id="valor" name="valor" inputmode="decimal" aria-describedby="ayuda-valor" required>
+          <p class="sutil ayuda" id="ayuda-valor">Ingresá el valor en la unidad del parámetro.</p>
+        </div>
+        <button id="aplicar" type="submit">Aplicar y verificar</button>
+      </form>
+      <p id="resultado" class="resultado" role="status" aria-live="polite" hidden></p>
     </section>
   </main>
 
@@ -53,7 +50,6 @@
     UTN · Facultad Regional Rafaela — Laboratorio remoto
   </footer>
 
-  <script src="vendor/uPlot.iife.min.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
