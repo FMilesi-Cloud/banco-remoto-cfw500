@@ -57,6 +57,7 @@ button.chico, select { padding: 3px 10px; font-size: .85rem; }
 .tile .nombre { color: var(--sutil); font-size: .78rem; }
 .tile .valor { font-size: 1.7rem; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--texto); }
 .tile .unidad { font-size: .85rem; color: var(--sutil); margin-left: 4px; font-weight: 400; }
+.detalle-enlace { margin: 0 0 12px; color: var(--error); font-size: .9rem; overflow-wrap: anywhere; }
 .aviso-lectura { color: var(--sutil); font-size: .75rem; }
 .graficos { display: grid; gap: 8px; }
 .grafico { border: 1px solid var(--borde); border-radius: 8px; padding: 8px; overflow: hidden; }
