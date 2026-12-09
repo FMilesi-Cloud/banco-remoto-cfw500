@@ -22,7 +22,7 @@ class Settings(BaseSettings):
     # Pausa mínima entre un pedido y el siguiente. Si el variador "no responde" de a ratos, subirla (probar_enlace.py).
     pausa_s: float = Field(0.02, ge=0, le=1)
     # Cada cuánto se leen las variables de funcionamiento. Cada una es un pedido Modbus.
-    periodo_lectura_s: float = Field(0.25, ge=0.05, le=10)
+    periodo_lectura_s: float = Field(0.08, ge=0.05, le=10)
 
     # 127.0.0.1 = solo esta PC. Para la red del laboratorio o la IP pública: 0.0.0.0 (y abrir el puerto en el firewall).
     host: str = "127.0.0.1"

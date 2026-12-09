@@ -26,10 +26,13 @@ class CFW500Falso:
         reg = int.from_bytes(trama[2:4], "big")
         if self.mudo or dire != 1:
             return
-        if reg not in self.regs:
+        cantidad = int.from_bytes(trama[4:6], "big")
+        registros = range(reg, reg + cantidad)
+        if any(numero not in self.regs for numero in registros):
             self.resp = con_crc(bytes([dire, fn | 0x80, 2]))
         else:
-            self.resp = con_crc(bytes([dire, 3, 2]) + self.regs[reg].to_bytes(2, "big"))
+            datos = b"".join(self.regs[numero].to_bytes(2, "big") for numero in registros)
+            self.resp = con_crc(bytes([dire, 3, len(datos)]) + datos)
 
     def read(self, n: int) -> bytes:
         r, self.resp = self.resp[:n], self.resp[n:]
@@ -121,21 +124,52 @@ def cliente():
         yield c
 
 
-def test_monitor_modbus_solo_envia_lecturas(monkeypatch):
-    falso = CFW500Falso({1: 1500, 2: 1450, 3: 25, 5: 500, 6: 1, 7: 380, 9: 0xFFF6})
+@pytest.mark.parametrize("modo", ["completo", "sin_p8", "sin_p4_ni_p8", "individual"])
+def test_monitor_modbus_solo_envia_lecturas(monkeypatch, modo):
+    registros = {1: 1500, 2: 1450, 3: 25, 5: 500, 6: 1, 7: 380, 9: 0xFFF6}
+    if modo in ("completo", "sin_p8"):
+        registros[4] = 0
+    if modo == "completo":
+        registros[8] = 0
+
+    class Puerto(CFW500Falso):
+        def write(self, trama):
+            super().write(trama)
+            if modo == "individual" and int.from_bytes(trama[4:6], "big") > 1:
+                self.resp = con_crc(bytes([1, 0x83, 2]))
+
+    falso = Puerto(registros)
 
     def abrir_puerto(puerto, *args, **kwargs):
         assert puerto == "COM7"
         return falso
 
     monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=abrir_puerto))
-    s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", periodo_lectura_s=0.05)
+    s = Settings(_env_file=None, fuente="modbus", puerto_serie="COM7", periodo_lectura_s=0.25)
     with TestClient(crear_app(s)) as c, c.websocket_connect("/ws") as ws:
-        while (msg := ws.receive_json())["tipo"] != "muestra":
-            continue
-        assert msg["v"] == [1500, 1450, 2.5, 50.0, 380, -1.0]
-    assert {int.from_bytes(trama[2:4], "big") for trama in falso.tramas} == {1, 2, 3, 5, 6, 7, 9}
+        muestras = []
+        for _ in range(30):
+            msg = ws.receive_json()
+            if msg["tipo"] == "muestra":
+                assert msg["v"] == [1500, 1450, 2.5, 50.0, 380, -1.0]
+                muestras.append(msg["ts"])
+                if len(muestras) == (12 if modo == "completo" else 1):
+                    break
+        else:
+            pytest.fail("faltaron muestras del variador")
     assert all(trama[1] == 3 for trama in falso.tramas)
+    assert falso.tramas[0][:6] == bytes.fromhex("010300010009")
+    if modo == "completo":
+        assert all(trama[:6] == falso.tramas[0][:6] for trama in falso.tramas)
+        assert (len(muestras) - 1) / (muestras[-1] - muestras[0]) >= 10
+    else:
+        tramas = {(int.from_bytes(t[2:4], "big"), int.from_bytes(t[4:6], "big")) for t in falso.tramas}
+        esperado = {
+            "sin_p8": {(1, 7), (9, 1)},
+            "sin_p4_ni_p8": {(1, 3), (5, 3), (9, 1)},
+            "individual": {(p, 1) for p in (1, 2, 3, 5, 6, 7, 9)},
+        }
+        assert esperado[modo] <= tramas
 
 
 def test_websocket_manda_variables(cliente):
