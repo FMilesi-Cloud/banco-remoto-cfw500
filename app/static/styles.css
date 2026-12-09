@@ -1,9 +1,9 @@
 /* Paleta de la UTN Facultad Regional Rafaela (sitio utnrafaela.com.ar): índigo institucional, blanco y grises.
    Tema claro siempre: es la imagen de la facultad. */
 :root {
-  --utn: #3c4196; --utn-oscuro: #2b2f73; --utn-suave: #ecedf7;
+  --utn: #3c4196; --utn-oscuro: #2b2f73;
   --bg: #f6f6f6; --panel: #fff; --texto: #222; --sutil: #666; --borde: #e1e2e8;
-  --ok: #1a7f37; --warn: #b26b00; --error: #c62828;
+  --ok: #1a7f37; --error: #c62828;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -12,14 +12,8 @@ body {
   font-family: Montserrat, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
 }
 h1 { font-size: 1.25rem; margin: 0; color: var(--utn-oscuro); }
-h3 { font-size: .95rem; margin: 0; white-space: nowrap; color: var(--utn-oscuro); }
-h4 { font-size: .9rem; margin: 14px 0 6px; display: flex; align-items: center; gap: 8px; color: var(--utn-oscuro); }
-p { margin: 0 0 6px; }
-a { color: var(--utn); }
 .sutil { color: var(--sutil); font-size: .85rem; font-weight: 400; }
-.error { color: var(--error); }
-.espacio { flex: 1; }
-button, input, select {
+button, select {
   font: inherit; padding: 6px 14px; border-radius: 6px;
   border: 1px solid var(--borde); background: var(--panel); color: var(--texto);
 }
@@ -27,15 +21,10 @@ button { cursor: pointer; }
 button:hover:not(:disabled) { border-color: var(--utn); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.chico, select { padding: 3px 10px; font-size: .85rem; }
-button.grabar { border-color: var(--error); color: var(--error); font-weight: 600; }
-button.grabar.activa { background: var(--error); color: #fff; }
 :focus-visible { outline: 2px solid var(--utn); outline-offset: 2px; }
 .pill { padding: 3px 10px; border-radius: 999px; font-size: .8rem; font-weight: 600; color: #fff; background: var(--sutil); }
 .pill-ok { background: var(--ok); }
-.pill-warn { background: var(--warn); }
 .pill-off { background: var(--error); }
-.en-linea { display: inline-flex; gap: 6px; align-items: center; }
-.en-linea input { width: 7.5em; padding: 3px 6px; font-size: .85rem; }
 
 /* Encabezado institucional */
 .franja {
@@ -55,31 +44,10 @@ button.grabar.activa { background: var(--error); color: #fff; }
 .franja, .encabezado { padding-left: max(24px, calc((100% - 1440px) / 2 + 24px)); padding-right: max(24px, calc((100% - 1440px) / 2 + 24px)); }
 .estados { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* Contenido: tres bloques de arriba hacia abajo */
-.contenido { max-width: 1440px; margin: 0 auto; padding: 16px 24px 8px; display: grid; gap: 20px; }
-.titulo-bloque { font-size: 1rem; margin: 0 0 8px; color: var(--utn-oscuro); }
-.fila-vista { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.fila-vista .panel { height: 340px; }
-.fila-trabajo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.fila-trabajo .panel { height: 640px; }
-
-.panel {
-  background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
-  min-height: 0; display: flex; flex-direction: column; overflow: hidden;
-  box-shadow: 0 1px 2px rgba(20, 24, 60, .06);
-}
-.panel-cab {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-  padding: 8px 12px; border-bottom: 1px solid var(--borde); border-top: 3px solid var(--utn);
-}
-.panel-cuerpo { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 10px 12px; }
-.desplazable { overflow: auto; display: block; }
-.video { padding: 0; background: #000; }
-.video.oscuro { background: #151515; }
-.video img { width: 100%; height: 100%; object-fit: contain; }
-.vacio { flex: 1; display: grid; place-items: center; text-align: center; padding: 16px; color: #aaa; }
-
 /* Variables en vivo */
+.contenido { max-width: 1440px; margin: 0 auto; padding: 16px 24px 8px; }
+.titulo-bloque { font-size: 1rem; margin: 0 0 8px; color: var(--utn-oscuro); }
+.controles-graficos { display: flex; align-items: center; gap: 8px; margin: 14px 0 8px; }
 .valores { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
 .tile {
   text-align: left; display: grid; gap: 4px; padding: 10px 14px; border-radius: 10px;
@@ -91,51 +59,10 @@ button.grabar.activa { background: var(--error); color: #fff; }
 .tile .unidad { font-size: .85rem; color: var(--sutil); margin-left: 4px; font-weight: 400; }
 .graficos { display: grid; gap: 8px; }
 .grafico { border: 1px solid var(--borde); border-radius: 8px; padding: 8px; overflow: hidden; }
-.lista { list-style: none; padding: 0; margin: 0; }
-.lista li { padding: 6px 0; border-bottom: 1px solid var(--borde); font-size: .9rem; }
-
-/* Parámetros */
-.insignia {
-  padding: 3px 10px; border-radius: 999px; font-size: .82rem; font-weight: 600;
-  color: var(--ok); background: #e3f3e7;
-}
-.insignia.caida { color: var(--error); background: #fbe5e5; }
-table { width: 100%; border-collapse: collapse; font-size: .9rem; }
-th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--borde); vertical-align: middle; }
-thead th { position: sticky; top: -10px; background: var(--utn-suave); color: var(--utn-oscuro); font-weight: 600; }
-td.num { text-align: right; font-variant-numeric: tabular-nums; }
-td.codigo { font-family: ui-monospace, Consolas, monospace; white-space: nowrap; color: var(--utn-oscuro); font-weight: 600; }
-td .sutil { font-size: .78rem; }
-input.valor { width: 8.5em; border-radius: 999px; padding: 6px 14px; font-variant-numeric: tabular-nums; }
-input.valor.cambiado { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
-input.valor.aplicado { border-color: var(--ok); }
-input.valor.con-error { border-color: var(--error); box-shadow: 0 0 0 1px var(--error); }
-button.aplicar {
-  width: 100%; margin: 14px 0 10px; padding: 12px; border-radius: 999px; font-weight: 600; font-size: 1rem;
-  background: var(--utn); color: #fff; border-color: var(--utn);
-}
-button.aplicar:hover:not(:disabled) { background: var(--utn-oscuro); }
-details { margin-top: 8px; }
-summary { cursor: pointer; color: var(--utn); font-size: .9rem; padding: 4px 0; }
-details form { margin-top: 8px; }
-
-/* Tablero (gemelo digital) */
-.tablero { flex: 1; min-height: 0; display: flex; }
-.tablero svg { width: 100%; height: 100%; }
-.tablero [data-control] { cursor: pointer; }
-.tablero [data-control]:focus { outline: none; }
-.tablero [data-control]:focus-visible .foco { stroke: var(--utn); stroke-width: 6; }
-
 .pie { text-align: center; color: var(--sutil); font-size: .8rem; padding: 16px; }
 
-@media (max-width: 1100px) {
-  .fila-vista { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 800px) {
   .franja, .encabezado, .contenido { padding-left: 12px; padding-right: 12px; }
-  .fila-vista, .fila-trabajo { grid-template-columns: 1fr; }
-  .fila-vista .panel { height: 280px; }
-  .fila-trabajo .panel { height: auto; max-height: 80vh; }
   .estados { margin-left: 0; }
   .tile .valor { font-size: 1.35rem; }
 }

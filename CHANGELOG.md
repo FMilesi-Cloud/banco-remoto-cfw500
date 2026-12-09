@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.2] - 2026-12-09
+
+- La página conserva el encabezado de la UTN y las variables en vivo con sus gráficos. Se retiran el tablero digital, las cámaras, la pantalla de parámetros y la grabación CSV.
+- El banco consulta el variador por Modbus en modo de solo lectura. La instalación que ya usa COM7 conserva la configuración de `.env`.
+
 ## [v1.1.1] - 2026-12-04
 
 - Menos parámetros: en vivo quedan referencia, velocidad, corriente, frecuencia, tensión de salida y torque (salen
