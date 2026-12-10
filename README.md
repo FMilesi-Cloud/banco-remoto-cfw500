@@ -4,7 +4,7 @@
 
 Aplicación para editar y verificar un parámetro del variador WEG CFW500 por vez. Seleccioná el parámetro del desplegable e ingresá el nuevo valor, y pulsá **Aplicar y verificar**. La app lee el valor previo, escribe si hace falta y confirma el cambio leyendo de nuevo el registro.
 
-El banco habilita las rampas de aceleración y desaceleración (P0100 y P0101), de 2 a 30 s con hasta un decimal.
+El desplegable contiene el catálogo del manual WEG V3.8X, con los perfiles SoftPLC y RApp. Cada entrada indica el rango documentado y si puede escribirse. Usá **Leer valor** para consultar una entrada sin modificarla.
 
 ## Ejecutar en la PC del banco
 

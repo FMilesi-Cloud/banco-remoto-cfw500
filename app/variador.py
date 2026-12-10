@@ -10,7 +10,7 @@ import time
 import serial
 from serial.tools.list_ports import comports
 
-from .parametros import EDITABLES
+from .parametros import CATALOGO
 
 log = logging.getLogger(__name__)
 
@@ -166,13 +166,32 @@ class VariadorSimulado:
     """Registros en memoria para probar la edición sin hardware."""
 
     def __init__(self) -> None:
-        self._registros = {p: par.a_crudo(Decimal(par.defecto)) for p, par in EDITABLES.items()}
+        self._registros = {}
+        for par in CATALOGO:
+            minimo = par.limites[0] if par.limites else Decimal(0)
+            if par.opciones:
+                minimo = Decimal(next(iter(par.opciones_validas or par.opciones)))
+            self._registros[par.p, par.perfil] = int(minimo * 10 ** par.dec) & 0xFFFF
+        self._registros.update({
+            (23, "general"): 382,
+            (100, "general"): 50, (101, "general"): 50,
+            (133, "general"): 30, (134, "general"): 500,
+        })
+
+    def _clave(self, registro: int) -> tuple[int, str]:
+        if 1010 <= registro <= 1059:
+            perfil = "rapp" if self.leer(1003) == 1 else "softplc"
+            return registro, perfil
+        return registro, "general"
 
     def leer(self, registro: int) -> int:
-        return self._registros[registro]
+        try:
+            return self._registros[self._clave(registro)]
+        except KeyError as e:
+            raise RangoNoDisponible(EXCEPCIONES[2]) from e
 
     def escribir(self, registro: int, crudo: int) -> None:
-        self._registros[registro] = crudo
+        self._registros[self._clave(registro)] = crudo
 
     def cerrar(self) -> None:
         pass

@@ -4,6 +4,12 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.8] - 2026-12-10
+
+- El desplegable incorpora los 482 números de parámetro del manual WEG V3.8X, incluidas las 50 definiciones alternativas del perfil RApp. Cada ficha muestra el rango documentado y permite consultar el valor.
+- La app valida rangos, opciones reservadas y condiciones de edición. Habilita 411 entradas, conserva los comandos y registros especiales en consulta, y confirma cada escritura por lectura.
+- P0133 y P0134 vuelven a estar habilitados en Hz, con los límites del motor del banco. Se conserva la configuración de COM7.
+
 ## [v1.1.7] - 2026-12-10
 
 - Se elige el parámetro en un desplegable. El formulario muestra el rango y la precisión permitidos y bloquea la escritura si el valor es inválido. Sigue confirmando cada cambio por lectura del variador.

@@ -1,3 +1,4 @@
+from decimal import Decimal
 import time
 
 import pytest
@@ -5,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import crear_app
+from app.parametros import CATALOGO, POR_CLAVE
 from app.variador import ErrorVariador, SinComunicacion, VariadorModbus, con_crc, crc16
 
 
@@ -147,7 +149,8 @@ def test_modbus_distingue_error_al_abrir_y_respuesta_incompleta():
 
 @pytest.fixture
 def puerto(monkeypatch):
-    falso = CFW500Falso({100: 50, 101: 50, 133: 90, 134: 1500})
+    falso = CFW500Falso({100: 50, 101: 50, 104: 0, 122: 0, 133: 30, 134: 500,
+                         202: 0, 412: 0, 680: 0, 1003: 0, 1010: 382, 1011: 0})
     monkeypatch.setattr("app.main.VariadorModbus", lambda *args: VariadorModbus(*args, abrir_puerto=lambda *a, **k: falso))
     return falso
 
@@ -163,9 +166,9 @@ def test_aplica_y_verifica_con_una_lectura_del_equipo(cliente, puerto):
     assert cliente.get("/").status_code == 200
     info = cliente.get("/api/info").json()
     assert info["fuente"] == "modbus"
-    assert [(p["codigo"], p["minimo"], p["maximo"], p["unidad"], p["dec"]) for p in info["parametros"]] == [
-        ("P0100", 2, 30, "s", 1), ("P0101", 2, 30, "s", 1),
-    ]
+    assert len(info["parametros"]) == 532
+    par = next(p for p in info["parametros"] if p["codigo"] == "P0100")
+    assert (par["rango"], par["limites"], par["unidad"], par["dec"]) == ("0.1 to 999.0 s", [2, 30], "s", 1)
     assert puerto.tramas == []  # abrir la página no inicia un sondeo
     r = cliente.post("/api/parametros/100", json={"valor": "4.5"})
     assert r.status_code == 200
@@ -197,7 +200,8 @@ def test_resultado_sigue_la_lectura_posterior(cliente, puerto, modo, codigo):
 
 
 def test_valida_parametro_rango_y_origen_antes_de_escribir(cliente, puerto):
-    for p, valor in ((682, "1"), (100, "1.9"), (100, "30.1"), (100, "4.55"), (133, "100"), (134, "900")):
+    for p, valor in ((682, "1"), (100, "1.9"), (100, "30.1"), (100, "4.55"),
+                     (133, "100"), (134, "900"), (221, "10"), (312, "7")):
         r = cliente.post(f"/api/parametros/{p}", json={"valor": valor})
         assert r.status_code == 422
     assert cliente.post("/api/parametros/100", json={"valor": 6},
@@ -211,6 +215,54 @@ def test_si_falla_la_lectura_previa_no_escribe(cliente, puerto):
     assert r.status_code == 503
     assert "No se envió la escritura" in r.json()["detail"]
     assert all(t[1] == 3 for t in puerto.tramas)
+
+
+def test_catalogo_completo_y_perfiles():
+    assert len(CATALOGO) == len(POR_CLAVE) == 532
+    assert len({par.p for par in CATALOGO}) == 482
+    assert all(par.rango and 9 <= par.pagina_pdf <= 31 for par in CATALOGO)
+    assert POR_CLAVE[133, "general"].unidad == "Hz"
+    assert POR_CLAVE[1010, "rapp"].bloqueo
+    assert POR_CLAVE[1010, "softplc"].limites == (-32768, 32767)
+    for par in CATALOGO:
+        if par.bloqueo:
+            continue
+        valores = tuple(map(int, par.opciones_validas)) if par.opciones else par.limites
+        assert all(0 <= par.a_crudo(Decimal(n)) <= 65535 for n in valores)
+
+
+def test_referencia_hz_via_modbus_y_limites_cruzados(cliente, puerto):
+    r = cliente.post("/api/parametros/133", json={"valor": "12.3"})
+    assert (r.json()["estado"], r.json()["unidad"], r.json()["leido"]) == ("confirmado", "Hz", 12.3)
+    assert puerto.regs[133] == 123
+    puerto.regs[134] = 200
+    puerto.tramas.clear()
+    assert cliente.post("/api/parametros/133", json={"valor": "20.0"}).status_code == 422
+    assert all(t[1] == 3 for t in puerto.tramas)
+
+
+def test_control_modo_motor_parado_y_escala(cliente, puerto):
+    puerto.regs[680] = 1 << 8
+    assert cliente.post("/api/parametros/104", json={"valor": "1"}).status_code == 409
+    assert cliente.post("/api/parametros/412", json={"valor": "1.234"}).status_code == 409
+    assert all(t[1] == 3 for t in puerto.tramas)
+    puerto.regs[680] = 0
+    puerto.regs[202] = 3
+    assert cliente.post("/api/parametros/104", json={"valor": "1"}).json()["leido"] == 1
+    assert cliente.post("/api/parametros/412", json={"valor": "1.234"}).json()["leido"] == 1.234
+    assert puerto.regs[412] == 1234
+    assert cliente.post("/api/parametros/122", json={"valor": "-12.3"}).json()["leido"] == -12.3
+    assert puerto.regs[122] == 65536 - 123
+
+
+def test_lectura_y_escritura_respetan_perfil_activo(cliente, puerto):
+    assert cliente.get("/api/parametros/1010?perfil=rapp").status_code == 409
+    assert cliente.post("/api/parametros/1011", json={"valor": "3", "perfil": "rapp"}).status_code == 409
+    assert all(t[1] == 3 for t in puerto.tramas)
+    puerto.regs[1003] = 1
+    assert cliente.get("/api/parametros/1010?perfil=rapp").json()["valor"] == 3.82
+    assert cliente.post("/api/parametros/1011", json={"valor": "-31", "perfil": "rapp"}).json()["leido"] == -31
+    assert cliente.post("/api/parametros/1010", json={"valor": "3", "perfil": "rapp"}).status_code == 422
 
 
 def test_pantalla_y_escritura_en_simulador():

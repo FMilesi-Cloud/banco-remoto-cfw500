@@ -15,7 +15,7 @@ BANCO_BITS_PARADA=1
 BANCO_DIRECCION=1
 ```
 
-El puerto, la velocidad, la paridad, los bits de parada y la dirección tienen que coincidir con la instalación del banco y el equipo debe usar Modbus RTU. Reiniciá el servidor. La app usa el puerto serie cuando pulsás **Aplicar y verificar**.
+El puerto, la velocidad, la paridad, los bits de parada y la dirección tienen que coincidir con la instalación del banco y el equipo debe usar Modbus RTU. Reiniciá el servidor. La app usa el puerto serie cuando pulsás **Leer valor** o **Aplicar y verificar**.
 
 ## Verificar un cambio
 
