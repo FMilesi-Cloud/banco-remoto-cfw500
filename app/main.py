@@ -1,5 +1,6 @@
 """Edición individual de parámetros del CFW500 con verificación por lectura."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
@@ -8,9 +9,11 @@ from typing import Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .camara import CamaraUSB, TIPO_MJPEG
 from .config import Settings
 from .parametros import CATALOGO, POR_CLAVE, Parametro
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
@@ -29,13 +32,19 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                               s.direccion, s.timeout_s, s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
     operaciones = Lock()
+    indices = {"motor": s.camara_motor_usb, "tablero": s.camara_tablero_usb}
+    capturas: dict[int, CamaraUSB] = {}
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI):
         try:
+            for indice in set(indices.values()) - {None}:
+                capturas[indice] = CamaraUSB(indice, s.camara_ancho, s.camara_alto, s.camara_fps)
             yield
         finally:
-            variador.cerrar()
+            await asyncio.gather(asyncio.to_thread(variador.cerrar),
+                                 *(asyncio.to_thread(camara.cerrar) for camara in capturas.values()))
+            capturas.clear()
 
     app = FastAPI(
         lifespan=ciclo_de_vida,
@@ -60,6 +69,22 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             "fuente": s.fuente,
             "parametros": [par.informacion() for par in CATALOGO],
         }
+
+    @app.get("/api/camaras")
+    async def estado_camaras():
+        return {nombre: {"configurada": indice is not None,
+                         "con_senal": indice in capturas and capturas[indice].con_senal()}
+                for nombre, indice in indices.items()}
+
+    @app.get("/camara/{nombre}")
+    async def ver_camara(nombre: str):
+        indice = indices.get(nombre)
+        if indice not in capturas:
+            raise HTTPException(404, "Cámara no configurada.")
+        return StreamingResponse(
+            capturas[indice].transmitir(), media_type=TIPO_MJPEG,
+            headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+        )
 
     def buscar(p: int, perfil: str) -> Parametro:
         par = POR_CLAVE.get((p, perfil))

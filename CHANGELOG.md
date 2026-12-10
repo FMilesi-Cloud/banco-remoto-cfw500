@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.9] - 2026-12-10
+
+- Los parámetros quedan a la izquierda y las dos cámaras USB en vivo, a la derecha. Cada cámara se puede maximizar y restaurar de forma independiente.
+- Se usan los índices USB 0 y 1 si `.env` no los define. Si una instalación tiene los campos vacíos o usa otros índices, puede configurarlos en `BANCO_CAMARA_MOTOR_USB` y `BANCO_CAMARA_TABLERO_USB`. Se conserva la configuración de COM7.
+
 ## [v1.1.8] - 2026-12-10
 
 - El desplegable incorpora los 482 números de parámetro del manual WEG V3.8X, incluidas las 50 definiciones alternativas del perfil RApp. Cada ficha muestra el rango documentado y permite consultar el valor.

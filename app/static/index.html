@@ -56,6 +56,28 @@
       </form>
       <p id="resultado" class="resultado" role="status" aria-live="polite" hidden></p>
     </section>
+    <section class="camaras" aria-label="Cámaras en vivo">
+      <article class="camara" data-camara="motor" aria-labelledby="titulo-motor">
+        <div class="camara-cabecera">
+          <h2 id="titulo-motor">Cámara 1</h2>
+          <button type="button" class="maximizar" aria-label="Maximizar Cámara 1">Maximizar</button>
+        </div>
+        <div class="camara-video">
+          <img alt="Video en vivo de la cámara 1" hidden>
+          <p class="camara-estado" role="status">Conectando con la cámara…</p>
+        </div>
+      </article>
+      <article class="camara" data-camara="tablero" aria-labelledby="titulo-tablero">
+        <div class="camara-cabecera">
+          <h2 id="titulo-tablero">Cámara 2</h2>
+          <button type="button" class="maximizar" aria-label="Maximizar Cámara 2">Maximizar</button>
+        </div>
+        <div class="camara-video">
+          <img alt="Video en vivo de la cámara 2" hidden>
+          <p class="camara-estado" role="status">Conectando con la cámara…</p>
+        </div>
+      </article>
+    </section>
   </main>
 
   <footer class="pie">
@@ -63,5 +85,6 @@
   </footer>
 
   <script src="app.js"></script>
+  <script src="camaras.js"></script>
 </body>
 </html>

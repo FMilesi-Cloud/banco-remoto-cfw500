@@ -44,9 +44,12 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .estados { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 
 /* Formulario de parámetros */
-.contenido { max-width: 1440px; margin: 0 auto; padding: 24px 24px 8px; }
+.contenido {
+  max-width: 1440px; margin: 0 auto; padding: 24px 24px 8px;
+  display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; gap: 20px;
+}
 .panel-parametro {
-  max-width: 620px; margin: 0 auto; padding: clamp(18px, 4vw, 30px);
+  min-width: 0; padding: clamp(18px, 4vw, 30px);
   background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
 }
 .titulo-bloque { font-size: 1.2rem; margin: 0 0 18px; color: var(--utn-oscuro); }
@@ -68,9 +71,30 @@ form { display: grid; gap: 16px; justify-items: start; }
 }
 .resultado.ok { border-color: var(--ok); background: #eaf6ed; }
 .resultado.error { border-color: var(--error); background: #fceeee; }
+/* Cámaras */
+.camaras { display: grid; gap: 14px; min-width: 0; }
+.camara { overflow: hidden; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
+.camara-cabecera {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 10px 14px; border-bottom: 1px solid var(--borde);
+}
+.camara-cabecera h2 { margin: 0; color: var(--utn-oscuro); font-size: 1rem; }
+.maximizar { font-size: .85rem; min-height: 36px; }
+.camara-video { position: relative; display: grid; place-items: center; height: clamp(180px, 28vh, 350px); background: #111827; }
+.camara-video img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.camara-estado { z-index: 1; margin: 0; padding: 12px 18px; color: #e8eaf2; text-align: center; }
+.camara:fullscreen, .camara.ampliada {
+  display: flex; flex-direction: column; width: 100%; height: 100%; border: 0; border-radius: 0;
+}
+.camara.ampliada { position: fixed; inset: 0; z-index: 10; }
+.camara:fullscreen .camara-video, .camara.ampliada .camara-video { flex: 1; min-height: 0; height: auto; }
+html.camara-ampliada { overflow: hidden; }
+
 .pie { text-align: center; color: var(--sutil); font-size: .8rem; padding: 16px; }
 
 @media (max-width: 800px) {
   .franja, .encabezado, .contenido { padding-left: 12px; padding-right: 12px; }
   .estados { margin-left: 0; }
+  .contenido { grid-template-columns: 1fr; gap: 14px; }
+  .camara-video { height: auto; aspect-ratio: 16 / 9; }
 }
