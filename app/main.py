@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from decimal import Decimal
 from pathlib import Path
 from threading import Lock
+from typing import Literal
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
@@ -11,14 +12,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .config import Settings
-from .parametros import EDITABLES
+from .parametros import CATALOGO, POR_CLAVE, Parametro
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
 
 STATIC = Path(__file__).parent / "static"
 
 
 class Cambio(BaseModel):
-    valor: Decimal = Field(max_digits=5, decimal_places=1)
+    valor: Decimal = Field(max_digits=5, decimal_places=3)
+    perfil: Literal["general", "softplc", "rapp"] = "general"
 
 
 def crear_app(settings: Settings | None = None) -> FastAPI:
@@ -56,12 +58,33 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     def info():
         return {
             "fuente": s.fuente,
-            "parametros": [
-                {"p": par.p, "codigo": par.codigo, "nombre": par.nombre, "unidad": par.unidad,
-                 "minimo": par.minimo, "maximo": par.maximo, "dec": par.dec}
-                for par in EDITABLES.values()
-            ],
+            "parametros": [par.informacion() for par in CATALOGO],
         }
+
+    def buscar(p: int, perfil: str) -> Parametro:
+        par = POR_CLAVE.get((p, perfil))
+        if par is None:
+            raise HTTPException(422, "El parámetro no figura en el catálogo para ese perfil.")
+        return par
+
+    def validar_perfil(par: Parametro) -> None:
+        if par.perfil != "general":
+            perfil_actual = {0: "softplc", 1: "rapp"}.get(variador.leer(1003))
+            if perfil_actual != par.perfil:
+                raise HTTPException(409, f"{par.codigo} requiere el perfil {par.perfil} en P1003.")
+
+    @app.get("/api/parametros/{p}")
+    def leer(p: int, perfil: Literal["general", "softplc", "rapp"] = "general"):
+        par = buscar(p, perfil)
+        with operaciones:
+            try:
+                validar_perfil(par)
+                crudo = variador.leer(p)
+            except ErrorVariador as e:
+                codigo = 503 if isinstance(e, SinComunicacion) else 409
+                raise HTTPException(codigo, f"No se pudo leer {par.codigo}. {e}") from e
+        return {"codigo": par.codigo, "valor": par.a_valor(crudo), "crudo": crudo, "fuente": s.fuente,
+                "unidad": par.unidad, "opcion": par.opciones.get(str(crudo))}
 
     @app.post("/api/parametros/{p}")
     def aplicar(p: int, cambio: Cambio, request: Request):
@@ -69,9 +92,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         if origen is not None and urlparse(origen).netloc != request.headers.get("host"):
             raise HTTPException(403, "Origen no permitido.")
 
-        par = EDITABLES.get(p)
-        if par is None:
-            raise HTTPException(422, "Este parámetro no está habilitado para edición.")
+        par = buscar(p, cambio.perfil)
         try:
             solicitado = par.a_crudo(cambio.valor)
         except ValueError as e:
@@ -79,7 +100,17 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
 
         with operaciones:
             try:
+                validar_perfil(par)
                 anterior = variador.leer(p)
+                if anterior != solicitado:
+                    if par.requiere_parada and variador.leer(680) & (1 << 8):
+                        raise HTTPException(409, f"{par.codigo} solo se puede cambiar con el motor parado.")
+                    if par.modos and variador.leer(202) not in par.modos:
+                        raise HTTPException(409, f"{par.codigo} no corresponde al modo de control activo (P0202).")
+                    if p == 133 and solicitado >= variador.leer(134):
+                        raise HTTPException(422, "P0133 debe ser menor que P0134.")
+                    if p == 134 and solicitado <= variador.leer(133):
+                        raise HTTPException(422, "P0134 debe ser mayor que P0133.")
             except ErrorVariador as e:
                 codigo = 503 if isinstance(e, SinComunicacion) else 409
                 raise HTTPException(codigo, f"No se pudo completar la lectura previa de {par.codigo}. "
