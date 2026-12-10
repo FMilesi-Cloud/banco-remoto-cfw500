@@ -2,9 +2,9 @@
 
 **UTN · Facultad Regional Rafaela — Laboratorio remoto**
 
-Aplicación para editar y verificar un parámetro del variador WEG CFW500 por vez. Ingresá el número del parámetro y el nuevo valor, y pulsá **Aplicar y verificar**. La app lee el valor previo, escribe si hace falta y confirma el cambio leyendo de nuevo el registro.
+Aplicación para editar y verificar un parámetro del variador WEG CFW500 por vez. Seleccioná el parámetro del desplegable e ingresá el nuevo valor, y pulsá **Aplicar y verificar**. La app lee el valor previo, escribe si hace falta y confirma el cambio leyendo de nuevo el registro.
 
-Se pueden editar las rampas de aceleración y desaceleración (P0100 y P0101) y los límites de velocidad (P0133 y P0134).
+El banco habilita las rampas de aceleración y desaceleración (P0100 y P0101), de 2 a 30 s con hasta un decimal.
 
 ## Ejecutar en la PC del banco
 

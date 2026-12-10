@@ -80,11 +80,6 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         with operaciones:
             try:
                 anterior = variador.leer(p)
-                if anterior != solicitado:
-                    if p == 133 and solicitado >= variador.leer(134):
-                        raise HTTPException(422, "La velocidad mínima debe ser menor que la máxima del variador.")
-                    if p == 134 and solicitado <= variador.leer(133):
-                        raise HTTPException(422, "La velocidad máxima debe ser mayor que la mínima del variador.")
             except ErrorVariador as e:
                 codigo = 503 if isinstance(e, SinComunicacion) else 409
                 raise HTTPException(codigo, f"No se pudo completar la lectura previa de {par.codigo}. "

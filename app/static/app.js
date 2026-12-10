@@ -2,15 +2,10 @@
 
 const $ = (id) => document.getElementById(id);
 const parametros = new Map();
-const numero = $("parametro");
+const selector = $("parametro");
 const valor = $("valor");
 const boton = $("aplicar");
 let fuente;
-
-function codigoSeleccionado() {
-  const texto = numero.value.trim();
-  return /^p?\d{1,4}$/i.test(texto) ? Number(texto.replace(/^p/i, "")) : null;
-}
 
 function mostrarEstado(texto, clase = "") {
   const enlace = $("enlace");
@@ -25,30 +20,54 @@ function mostrarResultado(texto, clase = "") {
   resultado.hidden = !texto;
 }
 
-function actualizarAyuda() {
-  const par = parametros.get(codigoSeleccionado());
-  $("ayuda-valor").textContent = par
-    ? `${par.nombre}. De ${par.minimo} a ${par.maximo} ${par.unidad} (${par.dec ? "hasta un decimal" : "entero"}).`
-    : "Ingresá el valor en la unidad del parámetro.";
+function rango(par) {
+  return `De ${par.minimo.toLocaleString("es-AR")} a ${par.maximo.toLocaleString("es-AR")} ${par.unidad}`;
 }
 
-$("form-parametro").addEventListener("input", () => {
-  actualizarAyuda();
+function validarValor(mostrarVacio = false) {
+  const par = parametros.get(Number(selector.value));
+  const texto = valor.value.trim().replace(",", ".");
+  let error = "";
+  if (par && (texto || mostrarVacio)) {
+    if (!/^-?\d+(\.\d+)?$/.test(texto)) {
+      error = "Ingresá un valor numérico.";
+    } else if (Number(texto) < par.minimo || Number(texto) > par.maximo) {
+      error = `Valor fuera de rango. ${rango(par)}.`;
+    } else if ((texto.split(".")[1] || "").replace(/0+$/, "").length > par.dec) {
+      error = par.dec ? `${par.codigo} admite hasta ${par.dec} decimal.` : `${par.codigo} requiere un valor entero.`;
+    }
+  }
+  $("error-valor").textContent = error;
+  $("error-valor").hidden = !error;
+  valor.setAttribute("aria-invalid", String(Boolean(error)));
+  return Boolean(par && texto && !error);
+}
+
+function actualizarFormulario() {
+  const par = parametros.get(Number(selector.value));
+  $("ayuda-valor").textContent = par
+    ? `${rango(par)} (${par.dec ? "hasta un decimal" : "entero"}).`
+    : "Seleccioná un parámetro para ver su rango permitido.";
+  valor.disabled = !par;
+  boton.disabled = !validarValor();
+}
+
+selector.addEventListener("change", () => {
+  actualizarFormulario();
+  mostrarResultado("");
+});
+valor.addEventListener("input", () => {
+  boton.disabled = !validarValor();
   mostrarResultado("");
 });
 
 $("form-parametro").addEventListener("submit", async (evento) => {
   evento.preventDefault();
-  if (boton.disabled) return;
+  if (selector.disabled || !validarValor(true)) return;
 
-  const p = codigoSeleccionado();
+  const p = Number(selector.value);
   const nuevo = valor.value.trim().replace(",", ".");
-  if (p == null || !/^\d+(\.\d)?$/.test(nuevo)) {
-    mostrarResultado("Ingresá un número de parámetro y un valor con hasta un decimal.", "error");
-    return;
-  }
-
-  boton.disabled = numero.disabled = valor.disabled = true;
+  boton.disabled = selector.disabled = valor.disabled = true;
   mostrarEstado(fuente === "simulador" ? "Acceso simulado" : "Verificando…");
   mostrarResultado("Leyendo el parámetro, aplicando y verificando el valor…");
   try {
@@ -78,7 +97,8 @@ $("form-parametro").addEventListener("submit", async (evento) => {
     mostrarEstado("Sin respuesta del servidor", "pill-off");
     mostrarResultado("No se pudo verificar el resultado. Si el pedido llegó al servidor, el valor pudo haber cambiado.", "error");
   } finally {
-    boton.disabled = numero.disabled = valor.disabled = false;
+    selector.disabled = false;
+    actualizarFormulario();
   }
 });
 
@@ -87,17 +107,21 @@ $("logo").addEventListener("error", sinLogo);
 if ($("logo").complete && !$("logo").naturalWidth) sinLogo();
 
 fetch("api/info")
-  .then((respuesta) => respuesta.json())
+  .then((respuesta) => {
+    if (!respuesta.ok) throw new Error("No se pudo cargar el catálogo.");
+    return respuesta.json();
+  })
   .then((info) => {
     fuente = info.fuente;
     if (fuente === "simulador" && !boton.disabled && $("enlace").textContent === "En espera") mostrarEstado("Simulador");
     for (const par of info.parametros) {
       parametros.set(par.p, par);
       const opcion = document.createElement("option");
-      opcion.value = String(par.p).padStart(4, "0");
-      opcion.label = par.nombre;
-      $("parametros").append(opcion);
+      opcion.value = String(par.p);
+      opcion.textContent = `${par.codigo} · ${par.nombre}`;
+      selector.append(opcion);
     }
-    actualizarAyuda();
+    selector.disabled = false;
+    actualizarFormulario();
   })
-  .catch(() => {}); // El formulario sigue disponible y el servidor valida los parámetros.
+  .catch(() => mostrarResultado("No se pudo cargar la lista de parámetros. Recargá la página.", "error"));
