@@ -31,7 +31,7 @@ class CamaraUSB:
         self._cerrada = threading.Event()
         self._lock = threading.Lock()
         self._visores = 0
-        self._cuadro: tuple[float, bytes] | None = None
+        self._cuadro: tuple[float, bytes, int, int] | None = None
         self._hilo = threading.Thread(target=self._capturar, name=f"camara-usb-{indice}", daemon=True)
         self._hilo.start()
 
@@ -77,8 +77,9 @@ class CamaraUSB:
                         raise OSError("no entregó un cuadro")
                     jpg = self._codificar(imagen)
                     if jpg:
+                        alto, ancho = imagen.shape[:2]
                         with self._lock:
-                            self._cuadro = (time.monotonic(), jpg)
+                            self._cuadro = (time.monotonic(), jpg, ancho, alto)
                 except Exception as e:
                     log.warning("Cámara USB %d: %s. Se reintentará.", self.indice, e)
                     if cap is not None:
@@ -93,13 +94,14 @@ class CamaraUSB:
             if cap is not None:
                 cap.release()
 
-    def _cuadro_reciente(self) -> tuple[float, bytes] | None:
+    def _cuadro_reciente(self) -> tuple[float, bytes, int, int] | None:
         with self._lock:
             cuadro = self._cuadro
         return cuadro if cuadro and time.monotonic() - cuadro[0] < CADUCIDAD_S else None
 
-    def con_senal(self) -> bool:
-        return self._cuadro_reciente() is not None
+    def resolucion(self) -> tuple[int, int] | None:
+        cuadro = self._cuadro_reciente()
+        return (cuadro[2], cuadro[3]) if cuadro else None
 
     async def transmitir(self):
         with self._lock:

@@ -40,8 +40,20 @@ BANCO_CAMARA_TABLERO_USB=1
 Un campo vacío desactiva esa cámara. Si una ventana muestra «Sin señal», comprobá el índice y que otra aplicación
 no esté usando esa webcam. En Windows, habilitá el acceso de las aplicaciones de escritorio a las cámaras.
 
-Las dos ventanas aparecen a la derecha de los parámetros en una pantalla ancha. **Maximizar** amplía la ventana
+Las dos ventanas aparecen a la derecha de los parámetros en una pantalla ancha y respetan la proporción real de cada cámara. **Maximizar** amplía la ventana
 elegida. Para volver, usá **Restaurar** o la tecla Escape.
+
+## Biblioteca de documentos
+
+El manual WEG del CFW500 V3.8X viene incluido y se puede leer y descargar desde su pestaña.
+
+Para publicar guías, creá `materiales/guias` en la carpeta de la app y copiá los PDF allí. Para publicar documentos
+sobre la construcción del banco, usá `materiales/banco`. Si necesitás otra carpeta base, ajustá
+`BANCO_CARPETA_DOCUMENTOS` en `.env`. Recargá la página después de copiar los archivos. Las carpetas locales
+se conservan al actualizar la aplicación.
+
+Las guías tienen la opción **Descargar PDF**. La sección del banco muestra el documento por páginas sin servir
+el PDF original. Las páginas visibles pueden capturarse o guardarse como imágenes desde el navegador.
 
 ## Actualizar
 

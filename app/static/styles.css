@@ -43,9 +43,31 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .franja, .encabezado { padding-left: max(24px, calc((100% - 1440px) / 2 + 24px)); padding-right: max(24px, calc((100% - 1440px) / 2 + 24px)); }
 .estados { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
 
+/* Pestañas y biblioteca */
+.pestanas {
+  display: flex; flex-wrap: wrap; gap: 6px;
+  padding: 8px max(24px, calc((100% - 1440px) / 2 + 24px));
+  border-bottom: 1px solid var(--borde); background: var(--panel);
+}
+.pestanas button { min-height: 42px; padding: 6px 12px; border-color: transparent; color: var(--utn-oscuro); text-align: left; }
+.pestanas button[aria-selected="true"] { background: var(--utn); color: #fff; font-weight: 600; }
+.panel-documentos {
+  min-width: 0; padding: clamp(18px, 4vw, 30px);
+  background: var(--panel); border: 1px solid var(--borde); border-radius: 10px;
+}
+.seleccion-pdf { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.seleccion-pdf select { max-width: 100%; }
+.controles-pdf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 18px; }
+.controles-pdf input { width: 68px; padding: 6px; }
+.controles-pdf a { color: var(--utn-oscuro); margin: 0 0 0 4px; }
+.estado-pdf { color: var(--sutil); }
+.pagina-pdf { display: block; max-width: 100%; height: auto; margin: 0 auto; border: 1px solid var(--borde); }
+
 /* Formulario de parámetros */
 .contenido {
   max-width: 1440px; margin: 0 auto; padding: 24px 24px 8px;
+}
+.area-parametros {
   display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; gap: 20px;
 }
 .panel-parametro {
@@ -73,28 +95,28 @@ form { display: grid; gap: 16px; justify-items: start; }
 .resultado.error { border-color: var(--error); background: #fceeee; }
 /* Cámaras */
 .camaras { display: grid; gap: 14px; min-width: 0; }
-.camara { overflow: hidden; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
+.camara { width: min(100%, calc(var(--ancho-video, 480px) + 2px)); overflow: hidden; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
 .camara-cabecera {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   padding: 10px 14px; border-bottom: 1px solid var(--borde);
 }
 .camara-cabecera h2 { margin: 0; color: var(--utn-oscuro); font-size: 1rem; }
 .maximizar { font-size: .85rem; min-height: 36px; }
-.camara-video { position: relative; display: grid; place-items: center; height: clamp(180px, 28vh, 350px); background: #111827; }
+.camara-video { position: relative; display: grid; place-items: center; aspect-ratio: var(--proporcion-video, 16 / 9); background: #111827; }
 .camara-video img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .camara-estado { z-index: 1; margin: 0; padding: 12px 18px; color: #e8eaf2; text-align: center; }
 .camara:fullscreen, .camara.ampliada {
   display: flex; flex-direction: column; width: 100%; height: 100%; border: 0; border-radius: 0;
 }
 .camara.ampliada { position: fixed; inset: 0; z-index: 10; }
-.camara:fullscreen .camara-video, .camara.ampliada .camara-video { flex: 1; min-height: 0; height: auto; }
+.camara:fullscreen .camara-estado, .camara.ampliada .camara-estado { color: var(--texto); }
+.camara:fullscreen .camara-video, .camara.ampliada .camara-video { flex: 1; min-height: 0; aspect-ratio: auto; background: var(--bg); }
 html.camara-ampliada { overflow: hidden; }
 
 .pie { text-align: center; color: var(--sutil); font-size: .8rem; padding: 16px; }
 
 @media (max-width: 800px) {
-  .franja, .encabezado, .contenido { padding-left: 12px; padding-right: 12px; }
+  .franja, .encabezado, .pestanas, .contenido { padding-left: 12px; padding-right: 12px; }
   .estados { margin-left: 0; }
-  .contenido { grid-template-columns: 1fr; gap: 14px; }
-  .camara-video { height: auto; aspect-ratio: 16 / 9; }
+  .area-parametros { grid-template-columns: 1fr; gap: 14px; }
 }

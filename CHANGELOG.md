@@ -4,6 +4,12 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.10] - 2026-12-10
+
+- Las dos ventanas de cámara se ajustan al tamaño y a la proporción real de cada video, sin bandas laterales en la vista normal.
+- Se agregan cinco pestañas. El manual WEG V3.8X está incluido para lectura y descarga. Las guías se habilitan cuando se colocan los PDF en `materiales/guias`, y la documentación del banco se consulta por páginas desde `materiales/banco`, sin descarga del PDF original.
+- «Modificar parámetros» conserva su formulario y la verificación de escrituras. «Telemetría» queda preparada para una próxima versión. Se conservan los ajustes de COM7 y de las cámaras.
+
 ## [v1.1.9] - 2026-12-10
 
 - Los parámetros quedan a la izquierda y las dos cámaras USB en vivo, a la derecha. Cada cámara se puede maximizar y restaurar de forma independiente.
