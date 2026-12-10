@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -25,3 +25,15 @@ class Settings(BaseSettings):
     # 127.0.0.1 = solo esta PC. Para la red del laboratorio o la IP pública: 0.0.0.0 (y abrir el puerto en el firewall).
     host: str = "127.0.0.1"
     puerto: int = Field(8200, ge=1, le=65535)
+
+    # Índices de las dos webcams de la mini PC. Un valor vacío desactiva esa ventana.
+    camara_motor_usb: int | None = Field(0, ge=0)
+    camara_tablero_usb: int | None = Field(1, ge=0)
+    camara_ancho: int = Field(864, gt=0)
+    camara_alto: int = Field(480, gt=0)
+    camara_fps: int = Field(10, ge=1, le=30)
+
+    @field_validator("camara_motor_usb", "camara_tablero_usb", mode="before")
+    @classmethod
+    def _indice_opcional(cls, valor):
+        return None if isinstance(valor, str) and not valor.strip() else valor

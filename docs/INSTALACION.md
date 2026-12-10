@@ -27,6 +27,22 @@ Seleccioná un parámetro del desplegable. La app muestra el rango y la precisi�
 
 Para diagnosticar el enlace, cerrá la app y ejecutá `.venv\Scripts\python.exe probar_enlace.py` desde la carpeta del proyecto. El script compara la cantidad de fallos para diferentes pausas entre pedidos. La pausa se configura con `BANCO_PAUSA_S`.
 
+## Cámaras USB
+
+Conectá las dos webcams a la mini PC. La app usa los índices 0 y 1 por defecto. Si aparecen invertidas o Windows
+asigna otros índices, ajustalos en el mismo `.env` y reiniciá la app:
+
+```dotenv
+BANCO_CAMARA_MOTOR_USB=0
+BANCO_CAMARA_TABLERO_USB=1
+```
+
+Un campo vacío desactiva esa cámara. Si una ventana muestra «Sin señal», comprobá el índice y que otra aplicación
+no esté usando esa webcam. En Windows, habilitá el acceso de las aplicaciones de escritorio a las cámaras.
+
+Las dos ventanas aparecen a la derecha de los parámetros en una pantalla ancha. **Maximizar** amplía la ventana
+elegida. Para volver, usá **Restaurar** o la tecla Escape.
+
 ## Actualizar
 
 Ejecutá `ACTUALIZAR.cmd` para instalar la última versión publicada. El actualizador conserva `.env` y las grabaciones de versiones anteriores.
