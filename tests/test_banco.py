@@ -161,7 +161,11 @@ def cliente(puerto):
 
 def test_aplica_y_verifica_con_una_lectura_del_equipo(cliente, puerto):
     assert cliente.get("/").status_code == 200
-    assert cliente.get("/api/info").json()["fuente"] == "modbus"
+    info = cliente.get("/api/info").json()
+    assert info["fuente"] == "modbus"
+    assert [(p["codigo"], p["minimo"], p["maximo"], p["unidad"], p["dec"]) for p in info["parametros"]] == [
+        ("P0100", 2, 30, "s", 1), ("P0101", 2, 30, "s", 1),
+    ]
     assert puerto.tramas == []  # abrir la página no inicia un sondeo
     r = cliente.post("/api/parametros/100", json={"valor": "4.5"})
     assert r.status_code == 200
@@ -193,15 +197,12 @@ def test_resultado_sigue_la_lectura_posterior(cliente, puerto, modo, codigo):
 
 
 def test_valida_parametro_rango_y_origen_antes_de_escribir(cliente, puerto):
-    for p, valor in ((682, "1"), (100, "1.9"), (100, "30.1"), (100, "4.55"), (133, "100.5")):
+    for p, valor in ((682, "1"), (100, "1.9"), (100, "30.1"), (100, "4.55"), (133, "100"), (134, "900")):
         r = cliente.post(f"/api/parametros/{p}", json={"valor": valor})
         assert r.status_code == 422
     assert cliente.post("/api/parametros/100", json={"valor": 6},
                         headers={"Origin": "https://otro.example"}).status_code == 403
     assert puerto.tramas == []
-    puerto.regs[134] = 600
-    assert cliente.post("/api/parametros/133", json={"valor": 600}).status_code == 422
-    assert [t[1] for t in puerto.tramas] == [3, 3]
 
 
 def test_si_falla_la_lectura_previa_no_escribe(cliente, puerto):
@@ -217,6 +218,7 @@ def test_pantalla_y_escritura_en_simulador():
         r = c.get("/")
         assert r.status_code == 200
         assert "Aplicar y verificar" in r.text and "logo-utn-frra.png" in r.text
+        assert '<select id="parametro"' in r.text
         assert "Variables del variador en vivo" not in r.text
         r = c.post("/api/parametros/100", json={"valor": "7"})
         assert (r.json()["estado"], r.json()["fuente"], r.json()["leido"]) == ("confirmado", "simulador", 7)

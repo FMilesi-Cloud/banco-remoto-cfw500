@@ -19,6 +19,8 @@ El puerto, la velocidad, la paridad, los bits de parada y la dirección tienen q
 
 ## Verificar un cambio
 
+Seleccioná un parámetro del desplegable. La app muestra el rango y la precisión permitidos y habilita **Aplicar y verificar** cuando el valor es válido.
+
 - **Cambiado y confirmado** indica que la lectura posterior coincidió con el valor pedido.
 - **Ya tenía** indica que la lectura previa encontró el valor pedido.
 - Si la lectura posterior falla, la pantalla indica que el valor pudo haber cambiado y que la verificación quedó pendiente.

@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.7] - 2026-12-10
+
+- Se elige el parámetro en un desplegable. El formulario muestra el rango y la precisión permitidos y bloquea la escritura si el valor es inválido. Sigue confirmando cada cambio por lectura del variador.
+- Las rampas P0100 y P0101 conservan el intervalo de 2 a 30 s del banco. Se suspenden las escrituras de P0133 y P0134 hasta verificar su escala Modbus en el firmware 3.82. Se conserva la configuración de COM7.
+
 ## [v1.1.6] - 2026-12-09
 
 - Se conserva el encabezado de la UTN y se reemplaza la telemetría en vivo por una pantalla para cambiar un parámetro por vez. Los parámetros habilitados son P0100, P0101, P0133 y P0134.

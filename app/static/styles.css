@@ -13,7 +13,7 @@ body {
 }
 h1 { font-size: 1.25rem; margin: 0; color: var(--utn-oscuro); }
 .sutil { color: var(--sutil); font-size: .85rem; font-weight: 400; }
-button, input {
+button, input, select {
   font: inherit; padding: 6px 14px; border-radius: 6px;
   border: 1px solid var(--borde); background: var(--panel); color: var(--texto);
 }
@@ -53,8 +53,10 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 form { display: grid; gap: 16px; justify-items: start; }
 .campo { width: 100%; display: grid; gap: 6px; }
 .campo label { font-size: .95rem; font-weight: 600; }
-.campo input { width: 100%; min-height: 42px; }
+.campo input, .campo select { width: 100%; min-height: 42px; }
 .ayuda { margin: 0; }
+.error-valor { color: var(--error); font-size: .85rem; }
+.campo input[aria-invalid="true"] { border-color: var(--error); }
 #aplicar { background: var(--utn); color: #fff; min-height: 42px; font-weight: 600; }
 #aplicar:hover:not(:disabled) { background: var(--utn-oscuro); }
 .resultado {
