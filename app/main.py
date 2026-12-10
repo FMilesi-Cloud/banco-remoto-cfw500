@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from .camara import CamaraUSB, TIPO_MJPEG
 from .config import Settings
+from .documentos import rutas_documentos
 from .parametros import CATALOGO, POR_CLAVE, Parametro
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
 
@@ -72,9 +73,12 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/camaras")
     async def estado_camaras():
-        return {nombre: {"configurada": indice is not None,
-                         "con_senal": indice in capturas and capturas[indice].con_senal()}
-                for nombre, indice in indices.items()}
+        estado = {}
+        for nombre, indice in indices.items():
+            resolucion = capturas[indice].resolucion() if indice in capturas else None
+            estado[nombre] = {"configurada": indice is not None, "con_senal": resolucion is not None,
+                              "resolucion": resolucion}
+        return estado
 
     @app.get("/camara/{nombre}")
     async def ver_camara(nombre: str):
@@ -173,5 +177,6 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             "fuente": s.fuente,
         }
 
+    app.include_router(rutas_documentos(s.carpeta_documentos))
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app

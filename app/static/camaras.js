@@ -1,7 +1,10 @@
 "use strict";
 
 const ventanasCamara = [...document.querySelectorAll("[data-camara]")];
+const panelCamaras = document.getElementById("edicion");
 let camaraAmpliada = null;
+let consultaCamaras;
+let siguienteConsulta;
 
 function actualizarBotonesCamara() {
   for (const ventana of ventanasCamara) {
@@ -16,7 +19,7 @@ function actualizarBotonesCamara() {
 function restaurarCamara() {
   camaraAmpliada.classList.remove("ampliada");
   document.documentElement.classList.remove("camara-ampliada");
-  for (const elemento of document.querySelectorAll(".franja, .encabezado, .pie, .panel-parametro, .camara")) {
+  for (const elemento of document.querySelectorAll(".franja, .encabezado, .pestanas, .pie, .panel-parametro, .camara")) {
     elemento.inert = false;
   }
   camaraAmpliada.querySelector(".maximizar").focus();
@@ -46,7 +49,7 @@ for (const ventana of ventanasCamara) {
         camaraAmpliada = ventana;
         ventana.classList.add("ampliada");
         document.documentElement.classList.add("camara-ampliada");
-        for (const elemento of document.querySelectorAll(".franja, .encabezado, .pie, .panel-parametro, .camara")) {
+        for (const elemento of document.querySelectorAll(".franja, .encabezado, .pestanas, .pie, .panel-parametro, .camara")) {
           if (elemento !== ventana) elemento.inert = true;
         }
       }
@@ -61,13 +64,22 @@ document.addEventListener("keydown", (evento) => {
 });
 
 async function actualizarCamaras() {
+  if (panelCamaras.hidden || consultaCamaras) return;
+  const consulta = new AbortController();
+  consultaCamaras = consulta;
   try {
-    const respuesta = await fetch("api/camaras", { cache: "no-store" });
+    const respuesta = await fetch("api/camaras", { cache: "no-store", signal: consulta.signal });
     if (!respuesta.ok) throw new Error("estado de cámaras no disponible");
     const estados = await respuesta.json();
+    if (consulta.signal.aborted) return;
     for (const ventana of ventanasCamara) {
       const nombre = ventana.dataset.camara;
-      const { configurada, con_senal: senal } = estados[nombre];
+      const { configurada, con_senal: senal, resolucion } = estados[nombre];
+      if (resolucion) {
+        const [ancho, alto] = resolucion;
+        ventana.style.setProperty("--ancho-video", `${ancho}px`);
+        ventana.style.setProperty("--proporcion-video", `${ancho} / ${alto}`);
+      }
       const imagen = ventana.querySelector("img");
       const estado = ventana.querySelector(".camara-estado");
       if (configurada && !imagen.hasAttribute("src")) imagen.src = `camara/${nombre}`;
@@ -78,6 +90,7 @@ async function actualizarCamaras() {
       estado.hidden = senal;
     }
   } catch {
+    if (consulta.signal.aborted) return;
     for (const ventana of ventanasCamara) {
       const estado = ventana.querySelector(".camara-estado");
       ventana.querySelector("img").hidden = true;
@@ -85,8 +98,25 @@ async function actualizarCamaras() {
       estado.hidden = false;
     }
   } finally {
-    setTimeout(actualizarCamaras, 1500);
+    if (consulta === consultaCamaras) {
+      consultaCamaras = null;
+      siguienteConsulta = setTimeout(actualizarCamaras, 1500);
+    }
   }
 }
 
+document.addEventListener("pestana-banco", () => {
+  clearTimeout(siguienteConsulta);
+  if (panelCamaras.hidden) {
+    consultaCamaras?.abort();
+    consultaCamaras = null;
+    for (const ventana of ventanasCamara) {
+      const imagen = ventana.querySelector("img");
+      imagen.removeAttribute("src");
+      imagen.hidden = true;
+    }
+  } else {
+    actualizarCamaras();
+  }
+});
 actualizarCamaras();

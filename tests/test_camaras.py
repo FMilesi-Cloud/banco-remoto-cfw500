@@ -1,5 +1,6 @@
 import asyncio
 from threading import Event
+from types import SimpleNamespace
 
 from fastapi.testclient import TestClient
 
@@ -15,8 +16,8 @@ def test_rutas_de_dos_camaras(monkeypatch):
         def __init__(self, indice, ancho, alto, fps):
             self.indice = indice
 
-        def con_senal(self):
-            return self.indice == 4
+        def resolucion(self):
+            return (640, 480) if self.indice == 4 else None
 
         async def transmitir(self):
             yield f"camara-{self.indice}".encode()
@@ -28,8 +29,8 @@ def test_rutas_de_dos_camaras(monkeypatch):
     s = Settings(_env_file=None, camara_motor_usb=4, camara_tablero_usb=7)
     with TestClient(crear_app(s)) as cliente:
         assert cliente.get("/api/camaras").json() == {
-            "motor": {"configurada": True, "con_senal": True},
-            "tablero": {"configurada": True, "con_senal": False},
+            "motor": {"configurada": True, "con_senal": True, "resolucion": [640, 480]},
+            "tablero": {"configurada": True, "con_senal": False, "resolucion": None},
         }
         for ruta, indice in (("motor", 4), ("tablero", 7)):
             video = cliente.get(f"/camara/{ruta}")
@@ -49,7 +50,7 @@ def test_una_captura_compartida_y_liberada_al_salir(monkeypatch):
             return True
 
         def read(self):
-            return True, b"jpeg-de-prueba"
+            return True, SimpleNamespace(shape=(480, 640, 3), jpeg=b"jpeg-de-prueba")
 
         def release(self):
             liberada.set()
@@ -59,7 +60,7 @@ def test_una_captura_compartida_y_liberada_al_salir(monkeypatch):
         return Captura()
 
     monkeypatch.setattr(CamaraUSB, "_abrir", abrir)
-    monkeypatch.setattr(CamaraUSB, "_codificar", lambda self, imagen: imagen)
+    monkeypatch.setattr(CamaraUSB, "_codificar", lambda self, imagen: imagen.jpeg)
     monkeypatch.setattr("app.camara.imagen_sin_senal", lambda: b"sin-video")
 
     async def mirar(stream):
@@ -73,11 +74,11 @@ def test_una_captura_compartida_y_liberada_al_salir(monkeypatch):
         try:
             partes = await asyncio.wait_for(asyncio.gather(mirar(a), mirar(b)), timeout=3)
             assert all(parte.startswith(b"--cuadro\r\nContent-Type: image/jpeg\r\n") for parte in partes)
-            assert camara.con_senal()
+            assert camara.resolucion() == (640, 480)
             await a.aclose()
             await b.aclose()
             assert await asyncio.to_thread(liberada.wait, 2)
-            assert not camara.con_senal()
+            assert camara.resolucion() is None
         finally:
             await a.aclose()
             await b.aclose()
@@ -92,8 +93,8 @@ def test_camaras_se_pueden_desactivar(monkeypatch):
     monkeypatch.setenv("BANCO_CAMARA_TABLERO_USB", "")
     with TestClient(crear_app(Settings(_env_file=None))) as cliente:
         assert cliente.get("/api/camaras").json() == {
-            "motor": {"configurada": False, "con_senal": False},
-            "tablero": {"configurada": False, "con_senal": False},
+            "motor": {"configurada": False, "con_senal": False, "resolucion": None},
+            "tablero": {"configurada": False, "con_senal": False, "resolucion": None},
         }
         assert cliente.get("/camara/motor").status_code == 404
         assert cliente.get("/camara/tablero").status_code == 404

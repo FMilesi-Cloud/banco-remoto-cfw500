@@ -1,5 +1,6 @@
 """Configuración. Se lee de variables de entorno o de banco/.env, todas con el prefijo BANCO_."""
 
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field, field_validator
@@ -32,6 +33,8 @@ class Settings(BaseSettings):
     camara_ancho: int = Field(864, gt=0)
     camara_alto: int = Field(480, gt=0)
     camara_fps: int = Field(10, ge=1, le=30)
+
+    carpeta_documentos: Path = Path("materiales")
 
     @field_validator("camara_motor_usb", "camara_tablero_usb", mode="before")
     @classmethod

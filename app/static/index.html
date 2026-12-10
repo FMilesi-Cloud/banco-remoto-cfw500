@@ -25,58 +25,81 @@
     </div>
   </header>
 
+  <div class="pestanas" role="tablist" aria-label="Secciones del banco">
+    <button type="button" role="tab" id="tab-guias" aria-controls="guias" aria-selected="false" tabindex="-1">Guías de Trabajos Prácticos</button>
+    <button type="button" role="tab" id="tab-manual" aria-controls="manual" aria-selected="false" tabindex="-1">Manual Variador CFW500</button>
+    <button type="button" role="tab" id="tab-edicion" aria-controls="edicion" aria-selected="true">Modificar parámetros</button>
+    <button type="button" role="tab" id="tab-telemetria" aria-controls="telemetria" aria-selected="false" tabindex="-1">Telemetría</button>
+    <button type="button" role="tab" id="tab-banco" aria-controls="banco" aria-selected="false" tabindex="-1">Sobre el banco de ensayos</button>
+  </div>
+
   <main class="contenido">
-    <section class="panel-parametro" aria-labelledby="t-parametro">
-      <h2 id="t-parametro" class="titulo-bloque">Parámetros del variador</h2>
-      <form id="form-parametro" novalidate>
-        <div class="campo">
-          <label for="parametro">Parámetro</label>
-          <select id="parametro" name="parametro" required disabled>
-            <option value="">Seleccioná un parámetro</option>
-          </select>
-        </div>
-        <div class="campo">
-          <label id="etiqueta-valor" for="valor">Nuevo valor</label>
-          <input id="valor" name="valor" inputmode="decimal" aria-describedby="ayuda-valor error-valor" required disabled>
-          <select id="opcion-valor" aria-describedby="ayuda-valor error-valor" hidden disabled>
-            <option value="">Seleccioná un valor</option>
-          </select>
-          <p class="sutil ayuda" id="ayuda-valor">Seleccioná un parámetro para ver su rango permitido.</p>
-          <p class="ayuda error-valor" id="error-valor" aria-live="polite" hidden></p>
-        </div>
-        <details id="referencia" hidden>
-          <summary>Rango y propiedades en el manual</summary>
-          <p id="pagina" class="sutil"></p>
-          <pre id="rango-manual"></pre>
-        </details>
-        <div class="acciones">
-          <button id="leer" type="button" disabled>Leer valor</button>
-          <button id="aplicar" type="submit" disabled>Aplicar y verificar</button>
-        </div>
-      </form>
-      <p id="resultado" class="resultado" role="status" aria-live="polite" hidden></p>
+    <section id="guias" class="panel-documentos" role="tabpanel" aria-labelledby="tab-guias" data-documentos="guias" tabindex="0" hidden>
+      <h2 class="titulo-bloque">Guías de Trabajos Prácticos</h2>
     </section>
-    <section class="camaras" aria-label="Cámaras en vivo">
-      <article class="camara" data-camara="motor" aria-labelledby="titulo-motor">
-        <div class="camara-cabecera">
-          <h2 id="titulo-motor">Cámara 1</h2>
-          <button type="button" class="maximizar" aria-label="Maximizar Cámara 1">Maximizar</button>
-        </div>
-        <div class="camara-video">
-          <img alt="Video en vivo de la cámara 1" hidden>
-          <p class="camara-estado" role="status">Conectando con la cámara…</p>
-        </div>
-      </article>
-      <article class="camara" data-camara="tablero" aria-labelledby="titulo-tablero">
-        <div class="camara-cabecera">
-          <h2 id="titulo-tablero">Cámara 2</h2>
-          <button type="button" class="maximizar" aria-label="Maximizar Cámara 2">Maximizar</button>
-        </div>
-        <div class="camara-video">
-          <img alt="Video en vivo de la cámara 2" hidden>
-          <p class="camara-estado" role="status">Conectando con la cámara…</p>
-        </div>
-      </article>
+    <section id="manual" class="panel-documentos" role="tabpanel" aria-labelledby="tab-manual" data-documentos="manual" tabindex="0" hidden>
+      <h2 class="titulo-bloque">Manual Variador CFW500</h2>
+    </section>
+    <div id="edicion" class="area-parametros" role="tabpanel" aria-labelledby="tab-edicion" tabindex="0">
+      <section class="panel-parametro" aria-labelledby="t-parametro">
+        <h2 id="t-parametro" class="titulo-bloque">Parámetros del variador</h2>
+        <form id="form-parametro" novalidate>
+          <div class="campo">
+            <label for="parametro">Parámetro</label>
+            <select id="parametro" name="parametro" required disabled>
+              <option value="">Seleccioná un parámetro</option>
+            </select>
+          </div>
+          <div class="campo">
+            <label id="etiqueta-valor" for="valor">Nuevo valor</label>
+            <input id="valor" name="valor" inputmode="decimal" aria-describedby="ayuda-valor error-valor" required disabled>
+            <select id="opcion-valor" aria-describedby="ayuda-valor error-valor" hidden disabled>
+              <option value="">Seleccioná un valor</option>
+            </select>
+            <p class="sutil ayuda" id="ayuda-valor">Seleccioná un parámetro para ver su rango permitido.</p>
+            <p class="ayuda error-valor" id="error-valor" aria-live="polite" hidden></p>
+          </div>
+          <details id="referencia" hidden>
+            <summary>Rango y propiedades en el manual</summary>
+            <p id="pagina" class="sutil"></p>
+            <pre id="rango-manual"></pre>
+          </details>
+          <div class="acciones">
+            <button id="leer" type="button" disabled>Leer valor</button>
+            <button id="aplicar" type="submit" disabled>Aplicar y verificar</button>
+          </div>
+        </form>
+        <p id="resultado" class="resultado" role="status" aria-live="polite" hidden></p>
+      </section>
+      <section class="camaras" aria-label="Cámaras en vivo">
+        <article class="camara" data-camara="motor" aria-labelledby="titulo-motor">
+          <div class="camara-cabecera">
+            <h2 id="titulo-motor">Cámara 1</h2>
+            <button type="button" class="maximizar" aria-label="Maximizar Cámara 1">Maximizar</button>
+          </div>
+          <div class="camara-video">
+            <img alt="Video en vivo de la cámara 1" hidden>
+            <p class="camara-estado" role="status">Conectando con la cámara…</p>
+          </div>
+        </article>
+        <article class="camara" data-camara="tablero" aria-labelledby="titulo-tablero">
+          <div class="camara-cabecera">
+            <h2 id="titulo-tablero">Cámara 2</h2>
+            <button type="button" class="maximizar" aria-label="Maximizar Cámara 2">Maximizar</button>
+          </div>
+          <div class="camara-video">
+            <img alt="Video en vivo de la cámara 2" hidden>
+            <p class="camara-estado" role="status">Conectando con la cámara…</p>
+          </div>
+        </article>
+      </section>
+    </div>
+    <section id="telemetria" class="panel-documentos" role="tabpanel" aria-labelledby="tab-telemetria" tabindex="0" hidden>
+      <h2 class="titulo-bloque">Telemetría</h2>
+      <p>La telemetría se incorporará en una próxima versión.</p>
+    </section>
+    <section id="banco" class="panel-documentos" role="tabpanel" aria-labelledby="tab-banco" data-documentos="banco" tabindex="0" hidden>
+      <h2 class="titulo-bloque">Sobre el banco de ensayos</h2>
     </section>
   </main>
 
@@ -84,6 +107,19 @@
     UTN · Facultad Regional Rafaela — Laboratorio remoto
   </footer>
 
+  <template id="lector-documentos">
+    <label class="seleccion-pdf" hidden>Documento <select></select></label>
+    <p class="estado-pdf" role="status"></p>
+    <div class="controles-pdf" hidden>
+      <button type="button" data-pdf-anterior>Anterior</button>
+      <label>Página <input type="number" min="1" step="1" inputmode="numeric"></label>
+      <span data-pdf-total></span>
+      <button type="button" data-pdf-siguiente>Siguiente</button>
+    </div>
+    <img class="pagina-pdf" alt="" hidden>
+  </template>
+
+  <script src="pestanas.js"></script>
   <script src="app.js"></script>
   <script src="camaras.js"></script>
 </body>
