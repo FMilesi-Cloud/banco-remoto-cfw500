@@ -98,7 +98,6 @@
     </div>
     <section id="telemetria" role="tabpanel" aria-labelledby="tab-telemetria" tabindex="0" hidden>
       <div class="area-parametros area-telemetria">
-        <div id="camaras-telemetria" class="lugar-camaras"></div>
         <div class="panel-parametro">
           <h2 class="titulo-bloque">Telemetría</h2>
           <div class="mando">
@@ -112,7 +111,33 @@
           <p id="telemetria-error" class="error-valor" role="status" hidden></p>
           <dl class="lecturas-vivas" id="lecturas-vivas" aria-label="Variables en vivo"></dl>
         </div>
+        <div id="camaras-telemetria" class="lugar-camaras"></div>
       </div>
+      <section class="graficas-telemetria" aria-labelledby="titulo-graficas">
+        <h2 id="titulo-graficas" class="titulo-bloque">Gráficas en vivo</h2>
+        <p class="sutil nota-graficas">Hasta 120 s de lecturas. La carga se expresa como par motor medido por el variador (P0009).</p>
+        <div class="rejilla-graficas">
+          <figure>
+            <figcaption><h3>Tensión en función de la frecuencia</h3><p>P0007 (V) frente a P0005 (Hz)</p></figcaption>
+            <canvas id="grafica-tension" role="img" aria-label="Tensión de salida en función de la frecuencia"></canvas>
+            <p class="ultima-muestra" id="muestra-tension"></p>
+          </figure>
+          <figure>
+            <figcaption><h3>Corriente en función de la carga</h3><p>P0003 (A) frente a P0009 (%)</p></figcaption>
+            <canvas id="grafica-corriente" role="img" aria-label="Corriente en función del par motor"></canvas>
+            <p class="ultima-muestra" id="muestra-corriente"></p>
+          </figure>
+          <figure>
+            <figcaption><h3>Factor de potencia en función de la carga</h3><p>P0011 frente a P0009 (%)</p></figcaption>
+            <canvas id="grafica-factor" role="img" aria-label="Factor de potencia en función del par motor"></canvas>
+            <p class="ultima-muestra" id="muestra-factor"></p>
+          </figure>
+          <figure class="grafica-dinamica">
+            <figcaption><h3>Respuesta dinámica de arranque y parada</h3><p>P0001, P0005, P0003 y P0009 sobre el mismo eje de tiempo. Las líneas verticales marcan las órdenes de marcha y parada.</p></figcaption>
+            <canvas id="grafica-dinamica" role="img" aria-label="Referencia de velocidad, frecuencia, corriente y par motor en función del tiempo"></canvas>
+          </figure>
+        </div>
+      </section>
     </section>
     <section id="banco" class="panel-documentos" role="tabpanel" aria-labelledby="tab-banco" data-documentos="banco" tabindex="0" hidden>
       <h2 class="titulo-bloque">Sobre el banco de ensayos</h2>
@@ -138,6 +163,7 @@
   <script src="pestanas.js"></script>
   <script src="app.js"></script>
   <script src="camaras.js"></script>
+  <script src="graficas-telemetria.js"></script>
   <script src="telemetria.js"></script>
 </body>
 </html>
