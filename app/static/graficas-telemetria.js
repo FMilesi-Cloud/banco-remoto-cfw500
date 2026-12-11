@@ -10,10 +10,10 @@ const seriesDinamicas = [
   { codigo: "P0003", nombre: "Corriente", color: "#a94314" },
   { codigo: "P0009", nombre: "Par motor", color: "#087968" },
 ];
-const graficasXY = [
+const graficasIndividuales = [
   { id: "tension", x: "P0005", y: "P0007", color: "#185db1" },
-  { id: "corriente", x: "P0009", y: "P0003", color: "#a94314" },
-  { id: "factor", x: "P0009", y: "P0011", color: "#087968" },
+  { id: "corriente", y: "P0003", color: "#a94314" },
+  { id: "factor", y: "P0011", color: "#087968" },
 ].map(grafica => ({
   ...grafica,
   canvas: document.getElementById("grafica-" + grafica.id),
@@ -122,31 +122,54 @@ function escalaGrafica([min, max], origen, fin) {
   return valor => origen + (valor - min) / (max - min) * (fin - origen);
 }
 
-function dibujarXY({ canvas, lectura, x, y, color }) {
+function segundosRegistro(tiempo) {
+  return (tiempo - (inicioGraficas ?? tiempo)) / 1000;
+}
+
+function ejeTiempo(ancho) {
+  const transcurrido = segundosRegistro(finGraficas ?? muestrasGraficas.at(-1)?.tiempo ?? inicioGraficas ?? 0);
+  const divisiones = Math.max(2, Math.floor(ancho / 48));
+  const paso = [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 60].find(valor => valor * divisiones >= Math.max(2, transcurrido));
+  const fin = finGraficas === undefined
+    ? Math.min(VENTANA_GRAFICAS_MS / 1000, Math.max(2, Math.ceil(transcurrido / paso) * paso))
+    : Math.max(transcurrido, 0.25);
+  return { fin, paso };
+}
+
+function datoTiempo(tiempo) {
+  return { codigo: "Tiempo", valor: segundosRegistro(tiempo), unidad: "s" };
+}
+
+function dibujarGraficaIndividual({ canvas, lectura, x, y, color }) {
   const superficie = prepararGrafica(canvas);
   if (!superficie) return;
   const { ctx, ancho, alto } = superficie;
-  const pares = muestrasGraficas.map(({ datos }) => [datos.get(x), datos.get(y)])
-    .filter(par => par.every(dato => Number.isFinite(dato?.valor)));
-  const limitesX = limitesGrafica(pares.map(par => par[0].valor), 1);
-  const limitesY = limitesGrafica(pares.map(par => par[1].valor), 1);
+  const pares = muestrasGraficas.map(({ datos, tiempo }) => ({
+    tiempo,
+    dx: x ? datos.get(x) : datoTiempo(tiempo),
+    dy: datos.get(y),
+  }));
+  const validos = pares.filter(({ dx, dy }) => Number.isFinite(dx?.valor) && Number.isFinite(dy?.valor));
   const izquierda = 54, derecha = ancho - 18, arriba = 13, abajo = alto - 25;
+  const limitesY = limitesGrafica(validos.map(({ dy }) => dy.valor), 1);
+  const temporal = x ? null : ejeTiempo(derecha - izquierda);
+  const limitesX = temporal ? [0, temporal.fin] : limitesGrafica(validos.map(({ dx }) => dx.valor), 1);
   const aX = escalaGrafica(limitesX, izquierda, derecha);
   const aY = escalaGrafica(limitesY, abajo, arriba);
-  for (let paso = 0; paso <= 4; paso++) {
-    const valorX = limitesX[0] + (limitesX[1] - limitesX[0]) * paso / 4;
-    const valorY = limitesY[0] + (limitesY[1] - limitesY[0]) * paso / 4;
+  const divisionesX = temporal ? Math.floor(temporal.fin / temporal.paso) : 4;
+  for (let i = 0; i <= divisionesX; i++) {
+    const valorX = temporal ? i * temporal.paso : limitesX[0] + (limitesX[1] - limitesX[0]) * i / 4;
     lineaGrafica(ctx, aX(valorX), arriba, aX(valorX), abajo, "#dbe2ee");
-    lineaGrafica(ctx, izquierda, aY(valorY), derecha, aY(valorY), "#dbe2ee");
     textoGrafica(ctx, formatoGrafica.format(valorX), aX(valorX), abajo + 14, "center");
+  }
+  for (let i = 0; i <= 4; i++) {
+    const valorY = limitesY[0] + (limitesY[1] - limitesY[0]) * i / 4;
+    lineaGrafica(ctx, izquierda, aY(valorY), derecha, aY(valorY), "#dbe2ee");
     textoGrafica(ctx, formatoGrafica.format(valorY), izquierda - 7, aY(valorY), "right");
   }
-  const actual = [muestrasGraficas.at(-1)?.datos.get(x), muestrasGraficas.at(-1)?.datos.get(y)];
-  const hayActual = actual.every(dato => Number.isFinite(dato?.valor));
   const puntos = [];
   let anterior;
-  for (const { datos, tiempo } of muestrasGraficas) {
-    const dx = datos.get(x), dy = datos.get(y);
+  for (const { dx, dy, tiempo } of pares) {
     if (!Number.isFinite(dx?.valor) || !Number.isFinite(dy?.valor)) {
       anterior = null;
       continue;
@@ -157,9 +180,10 @@ function dibujarXY({ canvas, lectura, x, y, color }) {
     anterior = { x: punto.x, y: punto.y, dx: punto.dx, dy: punto.dy, tiempo };
   }
   puntosGraficas.set(canvas, puntos);
-  const etiqueta = hayActual
-    ? actual.map(textoDato).join(" · ")
-    : pares.length ? "Última lectura incompleta" : "Sin muestras de ambos parámetros";
+  const actual = pares.at(-1);
+  const etiqueta = actual && validos.at(-1) === actual
+    ? [actual.dx, actual.dy].map(textoDato).join(" · ")
+    : validos.length ? "Última lectura incompleta" : "Sin muestras";
   if (lectura.textContent !== etiqueta) lectura.textContent = etiqueta;
 }
 
@@ -168,13 +192,7 @@ function dibujarDinamica() {
   if (!superficie) return;
   const { ctx, ancho, alto } = superficie;
   const izquierda = 62, derecha = ancho - 18;
-  const origen = inicioGraficas ?? 0;
-  const transcurrido = ((finGraficas ?? muestrasGraficas.at(-1)?.tiempo ?? origen) - origen) / 1000;
-  const divisiones = Math.max(2, Math.floor((derecha - izquierda) / 48));
-  const paso = [0.25, 0.5, 1, 2, 5, 10, 15, 20, 30, 60].find(valor => valor * divisiones >= Math.max(2, transcurrido));
-  const fin = finGraficas === undefined
-    ? Math.min(120, Math.max(2, Math.ceil(transcurrido / paso) * paso))
-    : Math.max(transcurrido, 0.25);
+  const { fin, paso } = ejeTiempo(derecha - izquierda);
   const aX = escalaGrafica([0, fin], izquierda, derecha);
   const puntosCursor = [];
   for (let segundos = 0; segundos <= fin; segundos += paso) {
@@ -204,9 +222,8 @@ function dibujarDinamica() {
         anterior = null;
         continue;
       }
-      const segundos = (tiempo - origen) / 1000;
-      const punto = { x: aX(segundos), y: aY(dato.valor),
-        dx: { codigo: "Tiempo", valor: segundos, unidad: "s" }, dy: dato };
+      const dx = datoTiempo(tiempo);
+      const punto = { x: aX(dx.valor), y: aY(dato.valor), dx, dy: dato };
       dibujarPunto(ctx, punto, anterior, tiempo, color);
       puntosCursor.push(punto);
       anterior = { x: punto.x, y: punto.y, dx: punto.dx, dy: punto.dy, tiempo };
@@ -215,7 +232,7 @@ function dibujarDinamica() {
 
   puntosGraficas.set(canvasDinamica, puntosCursor);
   ordenesGraficas.forEach(({ marcha, tiempo }) => {
-    const x = aX((tiempo - origen) / 1000), color = marcha ? "#087968" : "#a94314";
+    const x = aX(segundosRegistro(tiempo)), color = marcha ? "#087968" : "#a94314";
     ctx.setLineDash([4, 4]);
     lineaGrafica(ctx, x, 32, x, alto - 31, color);
     ctx.setLineDash([]);
@@ -272,13 +289,13 @@ function mostrarValoresCurva() {
 }
 
 function dibujarGraficas() {
-  graficasXY.forEach(dibujarXY);
+  graficasIndividuales.forEach(dibujarGraficaIndividual);
   dibujarDinamica();
   mostrarValoresCurva();
 }
 
 const observarGraficas = new ResizeObserver(dibujarGraficas);
-for (const canvas of [...graficasXY.map(grafica => grafica.canvas), canvasDinamica]) {
+for (const canvas of [...graficasIndividuales.map(grafica => grafica.canvas), canvasDinamica]) {
   observarGraficas.observe(canvas);
   canvas.addEventListener("pointermove", ({ clientX, clientY }) => {
     cursorGrafica = { canvas, clientX, clientY };

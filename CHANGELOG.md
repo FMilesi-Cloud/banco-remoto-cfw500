@@ -4,6 +4,10 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.15] - 2026-12-11
+
+- Las gráficas individuales de corriente (P0003) y factor de potencia (P0011) muestran el tiempo transcurrido en segundos. Conservan su tamaño, la consulta de valores con el cursor y el máximo de 120 segundos por arranque.
+
 ## [v1.1.14] - 2026-12-11
 
 - Cada confirmación de Marcha inicia un registro nuevo. Después de pasar la maneta a Parada, el registro termina un segundo después de que P0002 llegue a cero, con un máximo de 120 segundos por arranque.
