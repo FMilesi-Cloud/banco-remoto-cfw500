@@ -44,7 +44,7 @@ function actualizarManeta() {
 }
 
 async function leerVivo() {
-  if (panelVivo.hidden || consultaViva || ocupadoVivo) return;
+  if ((panelVivo.hidden && !registrandoGraficas()) || consultaViva || ocupadoVivo) return;
   const consulta = new AbortController();
   consultaViva = consulta;
   try {
@@ -62,13 +62,13 @@ async function leerVivo() {
       elemento.textContent = dato?.valor == null
         ? "—" : [dato.valor.toLocaleString("es-AR", { maximumFractionDigits: 3 }), dato.unidad].filter(Boolean).join(" ");
     }
-    guardarMuestraGraficas(lecturas, datos.pendiente ? null : datos.marcha);
+    guardarMuestraGraficas(lecturas);
     avisoVivo(errorMando || datos.error_mando || datos.error || "");
     actualizarManeta();
   } catch (e) {
     if (consulta.signal.aborted) return;
     if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [] };
-    guardarMuestraGraficas(new Map(), null);
+    guardarMuestraGraficas(new Map());
     for (const dato of Object.values(valoresVivos)) dato.textContent = "—";
     avisoVivo(e.message);
     actualizarManeta();
@@ -102,13 +102,14 @@ maneta.addEventListener("click", async () => {
   if (ocupadoVivo || !estadoVivo) return;
   const marcha = !estadoVivo.marcha && !estadoVivo.pendiente;
   if (marcha && !window.confirm("¿Dar la orden de marcha al variador con la configuración actual?")) return;
+  const tiempoOrden = performance.now();
   errorMando = "";
   ocupadoVivo = true;
   detenerSondeoVivo();
   actualizarManeta();
   try {
     await ordenarVivo(marcha);
-    marcarOrdenGrafica(marcha);
+    marcarOrdenGrafica(marcha, tiempoOrden);
     estadoVivo = { ...estadoVivo, marcha, pendiente: false, girando: null };
   } catch (e) {
     errorMando = e.message;
@@ -121,13 +122,7 @@ maneta.addEventListener("click", async () => {
 });
 
 document.addEventListener("pestana-banco", () => {
-  if (panelVivo.hidden) {
-    interrumpirGraficas();
-    detenerSondeoVivo();
-  }
+  if (panelVivo.hidden && !registrandoGraficas()) detenerSondeoVivo();
   else leerVivo();
 });
-window.addEventListener("pagehide", () => {
-  interrumpirGraficas();
-  detenerSondeoVivo();
-});
+window.addEventListener("pagehide", detenerSondeoVivo);

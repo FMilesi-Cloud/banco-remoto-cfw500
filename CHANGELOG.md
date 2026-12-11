@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.14] - 2026-12-11
+
+- Cada confirmación de Marcha inicia un registro nuevo. Después de pasar la maneta a Parada, el registro termina un segundo después de que P0002 llegue a cero, con un máximo de 120 segundos por arranque.
+- Las gráficas muestran curvas continuas donde hay datos válidos, valores de ambos ejes al pasar el cursor y divisiones de tiempo más finas para la respuesta dinámica.
+
 ## [v1.1.13] - 2026-12-11
 
 - Telemetría muestra los valores a la izquierda y las dos cámaras a la derecha.
