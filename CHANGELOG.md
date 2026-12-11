@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.16] - 2026-12-11
+
+- La telemetría apunta a una consulta cada 125 ms, hasta 8 muestras por segundo si el enlace con el variador responde a tiempo.
+- Se mantienen dos gráficas. Tensión frente a frecuencia y respuesta de arranque y parada, que reúne corriente, factor de potencia y las demás señales sobre el mismo eje de tiempo.
+
 ## [v1.1.15] - 2026-12-11
 
 - Las gráficas individuales de corriente (P0003) y factor de potencia (P0011) muestran el tiempo transcurrido en segundos. Conservan su tamaño, la consulta de valores con el cursor y el máximo de 120 segundos por arranque.

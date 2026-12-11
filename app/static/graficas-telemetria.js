@@ -9,16 +9,10 @@ const seriesDinamicas = [
   { codigo: "P0005", nombre: "Frecuencia", color: "#185db1" },
   { codigo: "P0003", nombre: "Corriente", color: "#a94314" },
   { codigo: "P0009", nombre: "Par motor", color: "#087968" },
+  { codigo: "P0011", nombre: "Factor de potencia", color: "#9e2d60" },
 ];
-const graficasIndividuales = [
-  { id: "tension", x: "P0005", y: "P0007", color: "#185db1" },
-  { id: "corriente", y: "P0003", color: "#a94314" },
-  { id: "factor", y: "P0011", color: "#087968" },
-].map(grafica => ({
-  ...grafica,
-  canvas: document.getElementById("grafica-" + grafica.id),
-  lectura: document.getElementById("muestra-" + grafica.id),
-}));
+const canvasTension = document.getElementById("grafica-tension");
+const lecturaTension = document.getElementById("muestra-tension");
 const canvasDinamica = document.getElementById("grafica-dinamica");
 const estadoRegistro = document.getElementById("estado-registro");
 const puntosGraficas = new Map();
@@ -140,25 +134,23 @@ function datoTiempo(tiempo) {
   return { codigo: "Tiempo", valor: segundosRegistro(tiempo), unidad: "s" };
 }
 
-function dibujarGraficaIndividual({ canvas, lectura, x, y, color }) {
-  const superficie = prepararGrafica(canvas);
+function dibujarTension() {
+  const superficie = prepararGrafica(canvasTension);
   if (!superficie) return;
   const { ctx, ancho, alto } = superficie;
   const pares = muestrasGraficas.map(({ datos, tiempo }) => ({
     tiempo,
-    dx: x ? datos.get(x) : datoTiempo(tiempo),
-    dy: datos.get(y),
+    dx: datos.get("P0005"),
+    dy: datos.get("P0007"),
   }));
   const validos = pares.filter(({ dx, dy }) => Number.isFinite(dx?.valor) && Number.isFinite(dy?.valor));
   const izquierda = 54, derecha = ancho - 18, arriba = 13, abajo = alto - 25;
   const limitesY = limitesGrafica(validos.map(({ dy }) => dy.valor), 1);
-  const temporal = x ? null : ejeTiempo(derecha - izquierda);
-  const limitesX = temporal ? [0, temporal.fin] : limitesGrafica(validos.map(({ dx }) => dx.valor), 1);
+  const limitesX = limitesGrafica(validos.map(({ dx }) => dx.valor), 1);
   const aX = escalaGrafica(limitesX, izquierda, derecha);
   const aY = escalaGrafica(limitesY, abajo, arriba);
-  const divisionesX = temporal ? Math.floor(temporal.fin / temporal.paso) : 4;
-  for (let i = 0; i <= divisionesX; i++) {
-    const valorX = temporal ? i * temporal.paso : limitesX[0] + (limitesX[1] - limitesX[0]) * i / 4;
+  for (let i = 0; i <= 4; i++) {
+    const valorX = limitesX[0] + (limitesX[1] - limitesX[0]) * i / 4;
     lineaGrafica(ctx, aX(valorX), arriba, aX(valorX), abajo, "#dbe2ee");
     textoGrafica(ctx, formatoGrafica.format(valorX), aX(valorX), abajo + 14, "center");
   }
@@ -175,16 +167,16 @@ function dibujarGraficaIndividual({ canvas, lectura, x, y, color }) {
       continue;
     }
     const punto = { x: aX(dx.valor), y: aY(dy.valor), dx, dy };
-    dibujarPunto(ctx, punto, anterior, tiempo, color);
+    dibujarPunto(ctx, punto, anterior, tiempo, "#185db1");
     puntos.push(punto);
     anterior = { x: punto.x, y: punto.y, dx: punto.dx, dy: punto.dy, tiempo };
   }
-  puntosGraficas.set(canvas, puntos);
+  puntosGraficas.set(canvasTension, puntos);
   const actual = pares.at(-1);
   const etiqueta = actual && validos.at(-1) === actual
     ? [actual.dx, actual.dy].map(textoDato).join(" · ")
     : validos.length ? "Última lectura incompleta" : "Sin muestras";
-  if (lectura.textContent !== etiqueta) lectura.textContent = etiqueta;
+  if (lecturaTension.textContent !== etiqueta) lecturaTension.textContent = etiqueta;
 }
 
 function dibujarDinamica() {
@@ -289,13 +281,13 @@ function mostrarValoresCurva() {
 }
 
 function dibujarGraficas() {
-  graficasIndividuales.forEach(dibujarGraficaIndividual);
+  dibujarTension();
   dibujarDinamica();
   mostrarValoresCurva();
 }
 
 const observarGraficas = new ResizeObserver(dibujarGraficas);
-for (const canvas of [...graficasIndividuales.map(grafica => grafica.canvas), canvasDinamica]) {
+for (const canvas of [canvasTension, canvasDinamica]) {
   observarGraficas.observe(canvas);
   canvas.addEventListener("pointermove", ({ clientX, clientY }) => {
     cursorGrafica = { canvas, clientX, clientY };
