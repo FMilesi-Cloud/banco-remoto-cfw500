@@ -115,6 +115,7 @@ form { display: grid; gap: 16px; justify-items: start; }
 html.camara-ampliada { overflow: hidden; }
 
 /* Mando y lecturas en vivo */
+.area-telemetria { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
 .mando { display: flex; align-items: center; gap: 16px; margin-bottom: 14px; }
 .mando p { margin: 4px 0 0; color: var(--sutil); }
 .maneta {
@@ -128,8 +129,8 @@ html.camara-ampliada { overflow: hidden; }
 }
 .maneta[aria-checked="true"] .maneta-palanca { transform: rotate(32deg); background: var(--ok); }
 .maneta-marca { position: absolute; bottom: 4px; font-size: .7rem; color: var(--utn-oscuro); }
-.lecturas-vivas { display: grid; grid-template-columns: repeat(auto-fit, minmax(126px, 1fr)); gap: 8px; margin: 0; }
-.lecturas-vivas div { padding: 9px; border: 1px solid var(--borde); border-radius: 8px; }
+.lecturas-vivas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.lecturas-vivas div { overflow-wrap: anywhere; padding: clamp(4px, 1vw, 9px); border: 1px solid var(--borde); border-radius: 8px; }
 .lecturas-vivas dt { font-size: .77rem; color: var(--sutil); }
 .lecturas-vivas dd { margin: 4px 0 0; font-weight: 650; font-variant-numeric: tabular-nums; }
 @media (prefers-reduced-motion: reduce) { .maneta-palanca { transition: none; } }
@@ -140,6 +141,7 @@ html.camara-ampliada { overflow: hidden; }
   .franja, .encabezado, .pestanas, .contenido { padding-left: 12px; padding-right: 12px; }
   .estados { margin-left: 0; }
   .area-parametros { grid-template-columns: 1fr; gap: 14px; }
+  .lecturas-vivas { gap: 4px; }
   .camaras { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .camara-cabecera { padding: 6px 8px; flex-wrap: wrap; gap: 4px; }
   .camara-estado { font-size: .8rem; padding: 6px; }
