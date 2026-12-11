@@ -4,6 +4,12 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.12] - 2026-12-11
+
+- La marcha queda activa hasta pasar la maneta a Parada, aunque cambies de pestaña o cierres el navegador. Se mantienen la parada al cerrar el servidor y la protección del watchdog serie.
+- La pantalla distingue entre la posición de la maneta y el movimiento informado por el variador. También muestra los problemas de comunicación, las fallas y la pérdida de la orden de marcha.
+- En Telemetría, las cámaras pasan al lado izquierdo y las diez lecturas se organizan en dos filas de cinco.
+
 ## [v1.1.11] - 2026-12-11
 
 - Las dos cámaras ajustan su altura al espacio de la pantalla y conservan la proporción original de cada video. Se pueden maximizar desde «Modificar parámetros» y «Telemetría».

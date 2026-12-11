@@ -4,7 +4,6 @@ const panelVivo = document.getElementById("telemetria");
 const maneta = document.getElementById("mando-marcha");
 const estadoMando = document.getElementById("mando-estado");
 const errorVivo = document.getElementById("telemetria-error");
-const sesionViva = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, "0")).join("");
 const titulosVivos = {
   P0001: "Referencia de velocidad", P0002: "Velocidad del motor", P0003: "Corriente",
   P0004: "Bus CC", P0005: "Frecuencia", P0007: "Tensión de salida", P0009: "Par motor",
@@ -13,7 +12,6 @@ const titulosVivos = {
 const valoresVivos = {};
 let estadoVivo = null;
 let ocupadoVivo = false;
-let debeParar = false;
 let errorMando = "";
 let consultaViva;
 let temporizadorVivo;
@@ -40,7 +38,8 @@ function actualizarManeta() {
     || (!estadoVivo.marcha && !estadoVivo.pendiente && !estadoVivo.lecturas.some(dato => dato.valor !== null));
   if (!estadoVivo) estadoMando.textContent = "Estado sin confirmar";
   else if (estadoVivo.pendiente) estadoMando.textContent = "Parada pendiente de confirmar";
-  else if (estadoVivo.marcha) estadoMando.textContent = "Orden de marcha confirmada";
+  else if (estadoVivo.marcha && estadoVivo.girando === null) estadoMando.textContent = "Marcha · Movimiento sin confirmar";
+  else if (estadoVivo.marcha) estadoMando.textContent = estadoVivo.girando ? "Marcha · Motor girando" : "Marcha · Motor detenido";
   else estadoMando.textContent = estadoVivo.habilitada ? "Sin orden de marcha" : "Mando físico deshabilitado";
 }
 
@@ -51,22 +50,23 @@ async function leerVivo() {
   try {
     const respuesta = await fetch("api/telemetria", {
       signal: consulta.signal,
-      headers: { "X-Sesion-Telemetria": sesionViva },
+      cache: "no-store",
     });
     const datos = await respuesta.json();
     if (consulta.signal.aborted) return;
     if (!respuesta.ok) throw new Error(datos.detail || "Sin comunicación con el variador.");
     estadoVivo = datos;
-    debeParar = datos.propia;
-    for (const dato of datos.lecturas) {
-      valoresVivos[dato.codigo].textContent = dato.valor === null
+    const lecturas = new Map(datos.lecturas.map(dato => [dato.codigo, dato]));
+    for (const [codigo, elemento] of Object.entries(valoresVivos)) {
+      const dato = lecturas.get(codigo);
+      elemento.textContent = dato?.valor == null
         ? "—" : [dato.valor.toLocaleString("es-AR", { maximumFractionDigits: 3 }), dato.unidad].filter(Boolean).join(" ");
     }
-    avisoVivo(errorMando || datos.error || "");
+    avisoVivo(errorMando || datos.error_mando || datos.error || "");
     actualizarManeta();
   } catch (e) {
     if (consulta.signal.aborted) return;
-    estadoVivo = null;
+    if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [] };
     for (const dato of Object.values(valoresVivos)) dato.textContent = "—";
     avisoVivo(e.message);
     actualizarManeta();
@@ -86,9 +86,9 @@ function detenerSondeoVivo() {
 
 async function ordenarVivo(marcha) {
   const respuesta = await fetch("api/telemetria/mando", {
-    method: "POST", keepalive: !marcha,
+    method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ marcha, sesion: sesionViva }),
+    body: JSON.stringify({ marcha }),
   });
   if (!respuesta.ok) {
     const datos = await respuesta.json();
@@ -106,29 +106,19 @@ maneta.addEventListener("click", async () => {
   actualizarManeta();
   try {
     await ordenarVivo(marcha);
-    debeParar = marcha;
-    maneta.setAttribute("aria-checked", String(marcha));
-    if (marcha && panelVivo.hidden) {
-      await ordenarVivo(false);
-      debeParar = false;
-    }
+    estadoVivo = { ...estadoVivo, marcha, pendiente: false, girando: null };
   } catch (e) {
     errorMando = e.message;
     avisoVivo(errorMando);
   } finally {
     ocupadoVivo = false;
-    temporizadorVivo = setTimeout(leerVivo, 1000);
+    actualizarManeta();
+    leerVivo();
   }
 });
 
-function salirVivo() {
-  errorMando = "";
-  detenerSondeoVivo();
-  if (debeParar) ordenarVivo(false).catch(() => {});
-}
-
 document.addEventListener("pestana-banco", () => {
-  if (panelVivo.hidden) salirVivo();
+  if (panelVivo.hidden) detenerSondeoVivo();
   else leerVivo();
 });
-window.addEventListener("pagehide", salirVivo);
+window.addEventListener("pagehide", detenerSondeoVivo);

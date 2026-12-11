@@ -49,7 +49,7 @@ La pestaña muestra las dos cámaras y consulta los parámetros de lectura mient
 
 En el banco físico, la maneta usa la palabra serie P0682. Desde el variador, seleccioná **Serie/USB** como fuente de marcha y parada mediante P0224 en modo local o P0227 en modo remoto (valor 2). Configurá P0313 en 1 para parada por rampa y P0314 entre 1,0 y 3,0 s para activar el watchdog serie. Conservá la fuente de referencia que corresponda a la práctica. Luego agregá `BANCO_MANDO_HABILITADO=true` al `.env` de la mini PC y reiniciá la app. Habilitá el mando físico solo en una red con acceso restringido al laboratorio.
 
-La pantalla confirma la orden mediante lectura de P0682. Para comprobar el movimiento, observá la velocidad o el video. La app envía una orden de parada al salir de la pestaña o tras perder la sesión que dio marcha. La parada de emergencia física debe quedar accesible.
+La pantalla confirma la orden mediante lectura de P0682 y muestra el estado de movimiento que informa P0680. La orden sigue activa al cambiar de pestaña o cerrar el navegador. Para detener el banco desde la app, volvé a Telemetría y pasá la maneta a Parada. El servidor mantiene el enlace serie durante la marcha. El watchdog del variador sigue actuando si pierde ese enlace, y el servidor envía una orden de parada al cerrarse. Si el variador pierde la orden o informa una falla, la pantalla lo indica y la app no reenvía la marcha automáticamente. La parada de emergencia física debe quedar accesible.
 
 ## Biblioteca de documentos
 

@@ -6,7 +6,7 @@ from time import monotonic
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from .parametros import POR_CLAVE
 from .variador import ErrorVariador, RangoNoDisponible, SinComunicacion
@@ -18,20 +18,21 @@ MARCHA = 1
 HABILITACION = 1 << 1
 GIRANDO = 1 << 8
 REMOTO = 1 << 12
-PLAZO_SESION_S = 5.0
+COMANDO_GIRA = 1 << 1
+SUBTENSION = 1 << 13
+FALLA = 1 << 15
 
 
 class Orden(BaseModel):
     marcha: bool
-    sesion: str = Field(pattern=r"^[0-9a-f]{32}$")
 
 
 class Telemetria:
     def __init__(self, variador, operaciones: Lock, fuente: str, habilitada: bool) -> None:
         self.variador, self.operaciones, self.fuente = variador, operaciones, fuente
         self.habilitada = habilitada or fuente == "simulador"
-        self.sesion = None
-        self.hasta = 0.0
+        self.estado = None
+        self.error_mando = None
         self.parada = None
         self.pendiente = False
         self.bloque = True
@@ -49,14 +50,22 @@ class Telemetria:
         self.variador.escribir(PALABRA_CONTROL, self.parada)
         if self.variador.leer(PALABRA_CONTROL) & MARCHA:
             raise SinComunicacion("La parada sigue sin confirmar.")
-        self.parada = self.sesion = None
+        self.parada = self.estado = self.error_mando = None
         self.pendiente = False
 
-    def revisar_sesion(self, cerrar: bool = False) -> None:
+    def vigilar(self, cerrar: bool = False) -> None:
         with self.operaciones:
-            if self.con_mando and (cerrar or self.pendiente or monotonic() >= self.hasta):
-                with suppress(ErrorVariador):
+            if not self.con_mando:
+                return
+            try:
+                if cerrar or self.pendiente:
                     self._parar()
+                else:
+                    self.estado = self._leer_una_vez(ESTADO_LOGICO)
+                    self.error_mando = None
+            except ErrorVariador as e:
+                self.estado = None
+                self.error_mando = str(e)
 
     def ordenar(self, orden: Orden) -> dict:
         with self.operaciones:
@@ -66,12 +75,12 @@ class Telemetria:
             if not self.habilitada:
                 raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
             if self.con_mando:
-                if self.sesion == orden.sesion and not self.pendiente:
-                    return {"marcha": True}
-                raise HTTPException(409, "Ya hay un mando activo o una parada pendiente.")
+                if self.pendiente:
+                    raise HTTPException(409, "Todavía hay una parada pendiente.")
+                return {"marcha": True}
 
             estado = self.variador.leer(ESTADO_LOGICO)
-            if self.variador.leer(6) != 0 or estado & (GIRANDO | (1 << 1)):
+            if self.variador.leer(6) != 0 or estado & (GIRANDO | COMANDO_GIRA):
                 raise HTTPException(409, "El variador debe estar listo, parado y sin una orden de marcha activa.")
             if self.fuente == "modbus":
                 seleccion = 227 if estado & REMOTO else 224
@@ -84,8 +93,6 @@ class Telemetria:
             if palabra & (MARCHA | (1 << 3) | (1 << 6) | (1 << 7)):
                 raise HTTPException(409, "La palabra serie tiene una orden de marcha, JOG, parada rápida o rearme activa.")
             self.parada = (palabra | HABILITACION) & ~MARCHA
-            self.sesion = orden.sesion
-            self.hasta = monotonic() + PLAZO_SESION_S
             try:
                 self.variador.escribir(PALABRA_CONTROL, self.parada | MARCHA)
                 leida = self.variador.leer(PALABRA_CONTROL)
@@ -97,12 +104,11 @@ class Telemetria:
                 raise
             return {"marcha": True}
 
-    def muestra(self, sesion: str | None) -> dict:
+    def muestra(self) -> dict:
         with self.operaciones:
             ahora = monotonic()
-            if self.con_mando:
-                if self.pendiente or ahora >= self.hasta:
-                    self._parar()
+            if self.pendiente:
+                return self._respuesta([], None)
 
             if ahora >= self.renovar_formato:
                 self.renovar_formato = ahora + 5
@@ -125,18 +131,12 @@ class Telemetria:
                         crudos[p] = self._leer_una_vez(p)
                     except ErrorVariador as e:
                         error = str(e)
-                        if isinstance(e, SinComunicacion) and not crudos:
+                        if isinstance(e, SinComunicacion):
                             break
             try:
                 crudos[30] = self._leer_una_vez(30)
             except ErrorVariador as e:
                 error = str(e)
-            if self.con_mando:
-                if not crudos or monotonic() >= self.hasta:
-                    self._parar()
-                elif self.sesion == sesion:
-                    self.hasta = monotonic() + PLAZO_SESION_S
-
             lecturas = []
             for p in REGISTROS:
                 par = POR_CLAVE[p, "general"]
@@ -147,9 +147,22 @@ class Telemetria:
                     if valor is not None:
                         valor = crudos[p] / 10 ** dec
                 lecturas.append({"codigo": par.codigo, "valor": valor, "unidad": unidad})
-            return {"lecturas": lecturas, "error": error, "habilitada": self.habilitada,
-                    "marcha": self.con_mando and not self.pendiente, "pendiente": self.pendiente,
-                    "propia": self.sesion == sesion and sesion is not None, "fuente": self.fuente}
+            return self._respuesta(lecturas, error)
+
+    def _respuesta(self, lecturas: list, error: str | None) -> dict:
+        aviso = self.error_mando
+        girando = None
+        if self.estado is not None:
+            girando = bool(self.estado & GIRANDO)
+            if self.estado & FALLA:
+                aviso = "El variador informa una falla. Revisá su pantalla."
+            elif self.estado & SUBTENSION:
+                aviso = "El variador informa subtensión."
+            elif not self.estado & COMANDO_GIRA:
+                aviso = "El variador dejó de recibir la orden de marcha. Pasá la maneta a Parada antes de volver a arrancar."
+        return {"lecturas": lecturas, "error": error, "error_mando": aviso, "habilitada": self.habilitada,
+                "marcha": self.con_mando and not self.pendiente, "pendiente": self.pendiente,
+                "girando": girando, "fuente": self.fuente}
 
     def _leer_una_vez(self, p: int) -> int:
         if self.fuente == "modbus":
@@ -161,9 +174,9 @@ def rutas_telemetria(telemetria: Telemetria) -> APIRouter:
     router = APIRouter(prefix="/api/telemetria")
 
     @router.get("")
-    def leer(request: Request):
+    def leer():
         try:
-            return telemetria.muestra(request.headers.get("X-Sesion-Telemetria"))
+            return telemetria.muestra()
         except ErrorVariador as e:
             raise HTTPException(503, str(e)) from e
 

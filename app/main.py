@@ -41,7 +41,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     async def vigilar_mando():
         while True:
             await asyncio.sleep(0.25)
-            await asyncio.to_thread(telemetria.revisar_sesion)
+            await asyncio.to_thread(telemetria.vigilar)
 
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI):
@@ -53,7 +53,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
         finally:
             vigilancia.cancel()
             await asyncio.gather(vigilancia, return_exceptions=True)
-            await asyncio.to_thread(telemetria.revisar_sesion, True)
+            await asyncio.to_thread(telemetria.vigilar, True)
             await asyncio.gather(asyncio.to_thread(variador.cerrar),
                                  *(asyncio.to_thread(camara.cerrar) for camara in capturas.values()))
             capturas.clear()
