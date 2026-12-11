@@ -116,7 +116,7 @@
       <section class="graficas-telemetria" aria-labelledby="titulo-graficas">
         <h2 id="titulo-graficas" class="titulo-bloque">Gráficas en vivo</h2>
         <p class="aviso-registro">El tiempo máximo de registro es de <strong>120 segundos por arranque</strong>.</p>
-        <p class="sutil nota-graficas">Pasá el cursor sobre una curva para consultar sus valores. La carga se expresa como par motor (P0009).</p>
+        <p class="sutil nota-graficas">Pasá el cursor sobre una curva para consultar sus valores.</p>
         <p id="estado-registro" role="status">Activá Marcha para iniciar un registro.</p>
         <div id="valores-curva" class="valores-curva" hidden></div>
         <div class="rejilla-graficas">
@@ -126,13 +126,13 @@
             <p class="ultima-muestra" id="muestra-tension"></p>
           </figure>
           <figure>
-            <figcaption><h3>Corriente en función de la carga</h3><p>P0003 (A) frente a P0009 (%)</p></figcaption>
-            <canvas id="grafica-corriente" role="img" aria-label="Corriente en función del par motor"></canvas>
+            <figcaption><h3>Corriente en función del tiempo</h3><p>P0003 (A) frente al tiempo transcurrido (s)</p></figcaption>
+            <canvas id="grafica-corriente" role="img" aria-label="Corriente en función del tiempo"></canvas>
             <p class="ultima-muestra" id="muestra-corriente"></p>
           </figure>
           <figure>
-            <figcaption><h3>Factor de potencia en función de la carga</h3><p>P0011 frente a P0009 (%)</p></figcaption>
-            <canvas id="grafica-factor" role="img" aria-label="Factor de potencia en función del par motor"></canvas>
+            <figcaption><h3>Factor de potencia en función del tiempo</h3><p>P0011 frente al tiempo transcurrido (s)</p></figcaption>
+            <canvas id="grafica-factor" role="img" aria-label="Factor de potencia en función del tiempo"></canvas>
             <p class="ultima-muestra" id="muestra-factor"></p>
           </figure>
           <figure class="grafica-dinamica">
