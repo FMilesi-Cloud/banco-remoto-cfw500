@@ -71,6 +71,7 @@
         </form>
         <p id="resultado" class="resultado" role="status" aria-live="polite" hidden></p>
       </section>
+      <div id="camaras-edicion" class="lugar-camaras">
       <section class="camaras" aria-label="Cámaras en vivo">
         <article class="camara" data-camara="motor" aria-labelledby="titulo-motor">
           <div class="camara-cabecera">
@@ -93,10 +94,25 @@
           </div>
         </article>
       </section>
+      </div>
     </div>
-    <section id="telemetria" class="panel-documentos" role="tabpanel" aria-labelledby="tab-telemetria" tabindex="0" hidden>
-      <h2 class="titulo-bloque">Telemetría</h2>
-      <p>La telemetría se incorporará en una próxima versión.</p>
+    <section id="telemetria" role="tabpanel" aria-labelledby="tab-telemetria" tabindex="0" hidden>
+      <div class="area-parametros">
+        <div class="panel-parametro">
+          <h2 class="titulo-bloque">Telemetría</h2>
+          <div class="mando">
+            <button class="maneta" id="mando-marcha" type="button" role="switch"
+                    aria-label="Marcha del variador" aria-checked="false" aria-describedby="mando-estado" disabled>
+              <span class="maneta-palanca" aria-hidden="true"></span>
+              <span class="maneta-marca" aria-hidden="true">I / O</span>
+            </button>
+            <div><strong>Marcha / parada</strong><p id="mando-estado" role="status">Conectando con el variador…</p></div>
+          </div>
+          <p id="telemetria-error" class="error-valor" role="status" hidden></p>
+          <dl class="lecturas-vivas" id="lecturas-vivas" aria-label="Variables en vivo"></dl>
+        </div>
+        <div id="camaras-telemetria" class="lugar-camaras"></div>
+      </div>
     </section>
     <section id="banco" class="panel-documentos" role="tabpanel" aria-labelledby="tab-banco" data-documentos="banco" tabindex="0" hidden>
       <h2 class="titulo-bloque">Sobre el banco de ensayos</h2>
@@ -122,5 +138,6 @@
   <script src="pestanas.js"></script>
   <script src="app.js"></script>
   <script src="camaras.js"></script>
+  <script src="telemetria.js"></script>
 </body>
 </html>

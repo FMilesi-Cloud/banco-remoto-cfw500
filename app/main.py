@@ -17,6 +17,7 @@ from .camara import CamaraUSB, TIPO_MJPEG
 from .config import Settings
 from .documentos import rutas_documentos
 from .parametros import CATALOGO, POR_CLAVE, Parametro
+from .telemetria import Telemetria, rutas_telemetria
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
 
 STATIC = Path(__file__).parent / "static"
@@ -33,16 +34,26 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                               s.direccion, s.timeout_s, s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
     operaciones = Lock()
+    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado)
     indices = {"motor": s.camara_motor_usb, "tablero": s.camara_tablero_usb}
     capturas: dict[int, CamaraUSB] = {}
 
+    async def vigilar_mando():
+        while True:
+            await asyncio.sleep(0.25)
+            await asyncio.to_thread(telemetria.revisar_sesion)
+
     @asynccontextmanager
     async def ciclo_de_vida(app: FastAPI):
+        vigilancia = asyncio.create_task(vigilar_mando())
         try:
             for indice in set(indices.values()) - {None}:
                 capturas[indice] = CamaraUSB(indice, s.camara_ancho, s.camara_alto, s.camara_fps)
             yield
         finally:
+            vigilancia.cancel()
+            await asyncio.gather(vigilancia, return_exceptions=True)
+            await asyncio.to_thread(telemetria.revisar_sesion, True)
             await asyncio.gather(asyncio.to_thread(variador.cerrar),
                                  *(asyncio.to_thread(camara.cerrar) for camara in capturas.values()))
             capturas.clear()
@@ -106,6 +117,8 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     def leer(p: int, perfil: Literal["general", "softplc", "rapp"] = "general"):
         par = buscar(p, perfil)
         with operaciones:
+            if telemetria.pendiente:
+                raise HTTPException(409, "Hay una parada del variador pendiente de confirmar.")
             try:
                 validar_perfil(par)
                 crudo = variador.leer(p)
@@ -128,6 +141,8 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, str(e)) from e
 
         with operaciones:
+            if telemetria.con_mando:
+                raise HTTPException(409, "Detené el mando de Telemetría antes de modificar parámetros.")
             try:
                 validar_perfil(par)
                 anterior = variador.leer(p)
@@ -177,6 +192,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             "fuente": s.fuente,
         }
 
+    app.include_router(rutas_telemetria(telemetria))
     app.include_router(rutas_documentos(s.carpeta_documentos))
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app

@@ -43,6 +43,14 @@ no esté usando esa webcam. En Windows, habilitá el acceso de las aplicaciones 
 Las dos ventanas aparecen a la derecha de los parámetros en una pantalla ancha y respetan la proporción real de cada cámara. **Maximizar** amplía la ventana
 elegida. Para volver, usá **Restaurar** o la tecla Escape.
 
+## Telemetría y maneta de marcha
+
+La pestaña muestra las dos cámaras y consulta los parámetros de lectura mientras está abierta. En el simulador se puede probar la maneta sin configuración adicional.
+
+En el banco físico, la maneta usa la palabra serie P0682. Desde el variador, seleccioná **Serie/USB** como fuente de marcha y parada mediante P0224 en modo local o P0227 en modo remoto (valor 2). Configurá P0313 en 1 para parada por rampa y P0314 entre 1,0 y 3,0 s para activar el watchdog serie. Conservá la fuente de referencia que corresponda a la práctica. Luego agregá `BANCO_MANDO_HABILITADO=true` al `.env` de la mini PC y reiniciá la app. Habilitá el mando físico solo en una red con acceso restringido al laboratorio.
+
+La pantalla confirma la orden mediante lectura de P0682. Para comprobar el movimiento, observá la velocidad o el video. La app envía una orden de parada al salir de la pestaña o tras perder la sesión que dio marcha. La parada de emergencia física debe quedar accesible.
+
 ## Biblioteca de documentos
 
 El manual WEG del CFW500 V3.8X viene incluido y se puede leer y descargar desde su pestaña.

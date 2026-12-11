@@ -1,0 +1,80 @@
+from threading import Lock
+
+import pytest
+from fastapi import HTTPException
+from fastapi.testclient import TestClient
+
+from app.config import Settings
+from app.main import crear_app
+from app.telemetria import Orden, REGISTROS, Telemetria
+from app.variador import SinComunicacion
+from tests.test_banco import CFW500Falso, modbus
+
+SESION = "a" * 32
+
+
+def preparar_modbus(habilitada=True, **opciones):
+    registros = dict.fromkeys(range(1, 12), 0)
+    registros.update({1: 321, 2: 312, 5: 505, 30: 45, 209: 13, 210: 1,
+                      224: 2, 313: 1, 314: 15, 680: 0, 682: 4})
+    puerto = CFW500Falso(registros, **opciones)
+    return Telemetria(modbus(puerto), Lock(), "modbus", habilitada), puerto
+
+
+def test_telemetria_lecturas_e_intervalo_modbus():
+    servicio, puerto = preparar_modbus()
+    muestra = servicio.muestra(None)
+    assert [dato["codigo"] for dato in muestra["lecturas"]] == [f"P{r:04d}" for r in REGISTROS]
+    valores = {dato["codigo"]: dato["valor"] for dato in muestra["lecturas"]}
+    assert valores["P0001"] == 32.1
+    assert valores["P0005"] == 50.5
+    assert valores["P0030"] == 45
+    assert len(puerto.tramas) == 4
+    assert all(trama[1] == 3 for trama in puerto.tramas)
+
+
+def test_marcha_modbus_conserva_configuracion_y_para_al_vencer_sesion(monkeypatch):
+    servicio, puerto = preparar_modbus()
+    original = dict(puerto.regs)
+    orden = Orden(marcha=True, sesion=SESION)
+    assert servicio.ordenar(orden) == {"marcha": True}
+    assert puerto.regs == {**original, 682: 7}
+    assert servicio.muestra(SESION)["propia"]
+    monkeypatch.setattr("app.telemetria.monotonic", lambda: servicio.hasta + 1)
+    servicio.revisar_sesion()
+    assert not servicio.con_mando
+    assert puerto.regs == {**original, 682: 6}
+    assert [int.from_bytes(t[2:4], "big") for t in puerto.tramas if t[1] == 6] == [682, 682]
+
+
+def test_marcha_modbus_bloqueada_sin_habilitacion_o_watchdog():
+    servicio, puerto = preparar_modbus(habilitada=False)
+    orden = Orden(marcha=True, sesion=SESION)
+    with pytest.raises(HTTPException, match="deshabilitado"):
+        servicio.ordenar(orden)
+    servicio.habilitada = True
+    puerto.regs[314] = 0
+    with pytest.raises(HTTPException, match="watchdog"):
+        servicio.ordenar(orden)
+    assert all(trama[1] == 3 for trama in puerto.tramas)
+
+
+def test_marcha_modbus_no_confirmada_regresa_a_parada():
+    servicio, puerto = preparar_modbus(modo_escritura="sin_efecto")
+    with pytest.raises(SinComunicacion, match="no confirmó"):
+        servicio.ordenar(Orden(marcha=True, sesion=SESION))
+    assert not servicio.con_mando
+    assert puerto.regs[682] == 4
+
+
+def test_marcha_y_lecturas_simuladas_desde_la_api():
+    app = crear_app(Settings(fuente="simulador", camara_motor_usb=None, camara_tablero_usb=None))
+    with TestClient(app) as cliente:
+        def orden(marcha):
+            return cliente.post("/api/telemetria/mando", json={"marcha": marcha, "sesion": SESION})
+
+        assert orden(True).json() == {"marcha": True}
+        muestra = cliente.get("/api/telemetria", headers={"X-Sesion-Telemetria": SESION}).json()
+        assert muestra["marcha"] and muestra["propia"]
+        assert all(dato["valor"] is not None for dato in muestra["lecturas"])
+        assert orden(False).json() == {"marcha": False}

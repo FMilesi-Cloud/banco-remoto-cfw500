@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 from decimal import Decimal
 import time
@@ -173,7 +174,8 @@ class VariadorSimulado:
                 minimo = Decimal(next(iter(par.opciones_validas or par.opciones)))
             self._registros[par.p, par.perfil] = int(minimo * 10 ** par.dec) & 0xFFFF
         self._registros.update({
-            (23, "general"): 382,
+            (23, "general"): 382, (121, "general"): 300,
+            (209, "general"): 13, (210, "general"): 1,
             (100, "general"): 50, (101, "general"): 50,
             (133, "general"): 30, (134, "general"): 500,
         })
@@ -185,6 +187,18 @@ class VariadorSimulado:
         return registro, "general"
 
     def leer(self, registro: int) -> int:
+        marcha = self._registros[682, "general"] & 1
+        if registro == 6:
+            return int(bool(marcha))
+        if registro == 680:
+            return (1 << 8) | (1 << 1) if marcha else 0
+        if registro in (1, 2, 3, 4, 5, 7, 9, 10, 11, 30):
+            ref = self._registros[121, "general"] if marcha else 0
+            velocidad = max(0, ref - int(2 + math.sin(time.monotonic() * 3) * 2)) if marcha else 0
+            valores = {1: ref, 2: velocidad, 3: 14 if marcha else 0, 4: 535, 5: velocidad,
+                       7: round(velocidad * 0.76), 9: 360 if marcha else 0, 10: 5 if marcha else 0,
+                       11: 82 if marcha else 0, 30: 34 if marcha else 28}
+            return valores[registro]
         try:
             return self._registros[self._clave(registro)]
         except KeyError as e:
