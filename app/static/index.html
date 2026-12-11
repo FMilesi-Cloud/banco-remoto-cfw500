@@ -115,7 +115,10 @@
       </div>
       <section class="graficas-telemetria" aria-labelledby="titulo-graficas">
         <h2 id="titulo-graficas" class="titulo-bloque">Gráficas en vivo</h2>
-        <p class="sutil nota-graficas">Hasta 120 s de lecturas. La carga se expresa como par motor medido por el variador (P0009).</p>
+        <p class="aviso-registro">El tiempo máximo de registro es de <strong>120 segundos por arranque</strong>.</p>
+        <p class="sutil nota-graficas">Pasá el cursor sobre una curva para consultar sus valores. La carga se expresa como par motor (P0009).</p>
+        <p id="estado-registro" role="status">Activá Marcha para iniciar un registro.</p>
+        <div id="valores-curva" class="valores-curva" hidden></div>
         <div class="rejilla-graficas">
           <figure>
             <figcaption><h3>Tensión en función de la frecuencia</h3><p>P0007 (V) frente a P0005 (Hz)</p></figcaption>

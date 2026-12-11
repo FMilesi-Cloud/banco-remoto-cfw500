@@ -137,7 +137,16 @@ html.camara-ampliada { overflow: hidden; }
 
 /* Gráficas de telemetría */
 .graficas-telemetria { margin-top: 24px; }
-.nota-graficas { margin: -8px 0 16px; font-size: .9rem; }
+.aviso-registro {
+  margin: 0 0 8px; padding: 8px 12px; border-left: 3px solid #a16315;
+  border-radius: 4px; background: #fff4de; color: #6c4112; font-size: .9rem;
+}
+.nota-graficas, #estado-registro { margin: 0 0 10px; font-size: .9rem; }
+.valores-curva {
+  position: fixed; z-index: 8; pointer-events: none; max-width: calc(100vw - 16px);
+  padding: 6px 9px; border-radius: 5px; background: #23304b; color: #fff;
+  font-size: .8rem; font-variant-numeric: tabular-nums;
+}
 .rejilla-graficas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
 .rejilla-graficas figure { margin: 0; padding: 14px; min-width: 0; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
 .rejilla-graficas h3 { color: var(--utn-oscuro); margin: 0; font-size: 1rem; }
