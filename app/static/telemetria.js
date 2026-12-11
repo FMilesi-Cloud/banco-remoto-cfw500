@@ -1,5 +1,6 @@
 "use strict";
 
+const INTERVALO_TELEMETRIA_MS = 125;
 const panelVivo = document.getElementById("telemetria");
 const maneta = document.getElementById("mando-marcha");
 const estadoMando = document.getElementById("mando-estado");
@@ -45,6 +46,7 @@ function actualizarManeta() {
 
 async function leerVivo() {
   if ((panelVivo.hidden && !registrandoGraficas()) || consultaViva || ocupadoVivo) return;
+  const inicioConsulta = performance.now();
   const consulta = new AbortController();
   consultaViva = consulta;
   try {
@@ -75,7 +77,8 @@ async function leerVivo() {
   } finally {
     if (consultaViva === consulta) {
       consultaViva = null;
-      temporizadorVivo = setTimeout(leerVivo, 250);
+      const espera = Math.max(0, INTERVALO_TELEMETRIA_MS - (performance.now() - inicioConsulta));
+      temporizadorVivo = setTimeout(leerVivo, espera);
     }
   }
 }

@@ -147,15 +147,13 @@ html.camara-ampliada { overflow: hidden; }
   padding: 6px 9px; border-radius: 5px; background: #23304b; color: #fff;
   font-size: .8rem; font-variant-numeric: tabular-nums;
 }
-.rejilla-graficas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.rejilla-graficas { display: grid; gap: 14px; }
 .rejilla-graficas figure { margin: 0; padding: 14px; min-width: 0; border: 1px solid var(--borde); border-radius: 10px; background: var(--panel); }
 .rejilla-graficas h3 { color: var(--utn-oscuro); margin: 0; font-size: 1rem; }
 .rejilla-graficas p { color: var(--sutil); margin: 4px 0 8px; font-size: .8rem; }
 .rejilla-graficas canvas { display: block; width: 100%; height: 210px; }
 .rejilla-graficas .ultima-muestra { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
-.grafica-dinamica { grid-column: 1 / -1; }
-.rejilla-graficas .grafica-dinamica canvas { height: 420px; }
-@media (max-width: 950px) { .rejilla-graficas { grid-template-columns: 1fr; } }
+.rejilla-graficas .grafica-dinamica canvas { height: 510px; }
 
 .pie { text-align: center; color: var(--sutil); font-size: .8rem; padding: 16px; }
 
