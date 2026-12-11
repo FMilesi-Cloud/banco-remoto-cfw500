@@ -4,6 +4,12 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.11] - 2026-12-11
+
+- Las dos cámaras ajustan su altura al espacio de la pantalla y conservan la proporción original de cada video. Se pueden maximizar desde «Modificar parámetros» y «Telemetría».
+- «Telemetría» muestra en vivo P0001, P0002, P0003, P0004, P0005, P0007, P0009, P0010, P0011 y P0030.
+- La maneta de «Telemetría» confirma por lectura las órdenes de marcha y parada sin cambiar la referencia ni los ajustes de operación del variador. Para habilitarla en el banco físico, agregá `BANCO_MANDO_HABILITADO=true` al `.env` y comprobá la selección de marcha por Serie/USB y el watchdog descritos en `docs/INSTALACION.md`.
+
 ## [v1.1.10] - 2026-12-10
 
 - Las dos ventanas de cámara se ajustan al tamaño y a la proporción real de cada video, sin bandas laterales en la vista normal.

@@ -1,10 +1,27 @@
 "use strict";
 
 const ventanasCamara = [...document.querySelectorAll("[data-camara]")];
-const panelCamaras = document.getElementById("edicion");
+const grupoCamaras = document.querySelector(".camaras");
+const lugarEdicion = document.getElementById("camaras-edicion");
+const lugarTelemetria = document.getElementById("camaras-telemetria");
 let camaraAmpliada = null;
 let consultaCamaras;
 let siguienteConsulta;
+
+function limitarCamaras() {
+  if (grupoCamaras.closest('[role="tabpanel"]').hidden || document.fullscreenElement || camaraAmpliada) return;
+  const compacto = matchMedia("(max-width: 800px)").matches;
+  const encabezados = ventanasCamara.map(ventana => ventana.querySelector(".camara-cabecera").offsetHeight + 2);
+  const inicio = grupoCamaras.getBoundingClientRect().top + window.scrollY;
+  const intervalo = parseFloat(getComputedStyle(grupoCamaras).rowGap);
+  const alto = compacto
+    ? Math.max(80, (window.innerHeight - Math.max(...encabezados)) / 2)
+    : Math.max(64, (window.innerHeight - inicio - encabezados.reduce((a, b) => a + b, 0) - intervalo - 16) / 2);
+  for (const ventana of ventanasCamara) {
+    const [ancho, altoReal] = (ventana.dataset.resolucion || "480,270").split(",").map(Number);
+    ventana.style.setProperty("--ancho-video", `${Math.min(ancho, Math.floor(alto * ancho / altoReal))}px`);
+  }
+}
 
 function actualizarBotonesCamara() {
   for (const ventana of ventanasCamara) {
@@ -14,6 +31,7 @@ function actualizarBotonesCamara() {
     boton.textContent = amplia ? "Restaurar" : "Maximizar";
     boton.setAttribute("aria-label", `${boton.textContent} ${titulo}`);
   }
+  limitarCamaras();
 }
 
 function restaurarCamara() {
@@ -64,7 +82,7 @@ document.addEventListener("keydown", (evento) => {
 });
 
 async function actualizarCamaras() {
-  if (panelCamaras.hidden || consultaCamaras) return;
+  if (grupoCamaras.closest('[role="tabpanel"]').hidden || consultaCamaras) return;
   const consulta = new AbortController();
   consultaCamaras = consulta;
   try {
@@ -77,7 +95,7 @@ async function actualizarCamaras() {
       const { configurada, con_senal: senal, resolucion } = estados[nombre];
       if (resolucion) {
         const [ancho, alto] = resolucion;
-        ventana.style.setProperty("--ancho-video", `${ancho}px`);
+        ventana.dataset.resolucion = resolucion;
         ventana.style.setProperty("--proporcion-video", `${ancho} / ${alto}`);
       }
       const imagen = ventana.querySelector("img");
@@ -89,6 +107,7 @@ async function actualizarCamaras() {
       if (estado.textContent !== texto) estado.textContent = texto;
       estado.hidden = senal;
     }
+    limitarCamaras();
   } catch {
     if (consulta.signal.aborted) return;
     for (const ventana of ventanasCamara) {
@@ -107,7 +126,9 @@ async function actualizarCamaras() {
 
 document.addEventListener("pestana-banco", () => {
   clearTimeout(siguienteConsulta);
-  if (panelCamaras.hidden) {
+  const lugar = !lugarTelemetria.closest('[role="tabpanel"]').hidden ? lugarTelemetria : lugarEdicion;
+  if (grupoCamaras.parentElement !== lugar) lugar.append(grupoCamaras);
+  if (lugar.closest('[role="tabpanel"]').hidden) {
     consultaCamaras?.abort();
     consultaCamaras = null;
     for (const ventana of ventanasCamara) {
@@ -116,7 +137,10 @@ document.addEventListener("pestana-banco", () => {
       imagen.hidden = true;
     }
   } else {
+    limitarCamaras();
     actualizarCamaras();
   }
 });
+window.addEventListener("resize", limitarCamaras);
+limitarCamaras();
 actualizarCamaras();

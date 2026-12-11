@@ -34,6 +34,9 @@ class Settings(BaseSettings):
     camara_alto: int = Field(480, gt=0)
     camara_fps: int = Field(10, ge=1, le=30)
 
+    # Habilitar en la mini PC después de comprobar el mando serie y el watchdog del banco físico.
+    mando_habilitado: bool = False
+
     carpeta_documentos: Path = Path("materiales")
 
     @field_validator("camara_motor_usb", "camara_tablero_usb", mode="before")
