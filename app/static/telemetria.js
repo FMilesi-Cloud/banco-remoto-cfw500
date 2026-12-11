@@ -62,11 +62,13 @@ async function leerVivo() {
       elemento.textContent = dato?.valor == null
         ? "—" : [dato.valor.toLocaleString("es-AR", { maximumFractionDigits: 3 }), dato.unidad].filter(Boolean).join(" ");
     }
+    guardarMuestraGraficas(lecturas, datos.pendiente ? null : datos.marcha);
     avisoVivo(errorMando || datos.error_mando || datos.error || "");
     actualizarManeta();
   } catch (e) {
     if (consulta.signal.aborted) return;
     if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [] };
+    guardarMuestraGraficas(new Map(), null);
     for (const dato of Object.values(valoresVivos)) dato.textContent = "—";
     avisoVivo(e.message);
     actualizarManeta();
@@ -106,6 +108,7 @@ maneta.addEventListener("click", async () => {
   actualizarManeta();
   try {
     await ordenarVivo(marcha);
+    marcarOrdenGrafica(marcha);
     estadoVivo = { ...estadoVivo, marcha, pendiente: false, girando: null };
   } catch (e) {
     errorMando = e.message;
@@ -118,7 +121,13 @@ maneta.addEventListener("click", async () => {
 });
 
 document.addEventListener("pestana-banco", () => {
-  if (panelVivo.hidden) detenerSondeoVivo();
+  if (panelVivo.hidden) {
+    interrumpirGraficas();
+    detenerSondeoVivo();
+  }
   else leerVivo();
 });
-window.addEventListener("pagehide", detenerSondeoVivo);
+window.addEventListener("pagehide", () => {
+  interrumpirGraficas();
+  detenerSondeoVivo();
+});

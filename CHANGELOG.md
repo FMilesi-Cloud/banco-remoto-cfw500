@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.13] - 2026-12-11
+
+- Telemetría muestra los valores a la izquierda y las dos cámaras a la derecha.
+- Debajo se ven cuatro gráficas en vivo con hasta 120 segundos de lecturas: tensión frente a frecuencia, corriente y factor de potencia frente al par motor, y respuesta dinámica con marcas de marcha y parada.
+
 ## [v1.1.12] - 2026-12-11
 
 - La marcha queda activa hasta pasar la maneta a Parada, aunque cambies de pestaña o cierres el navegador. Se mantienen la parada al cerrar el servidor y la protección del watchdog serie.
