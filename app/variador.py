@@ -168,6 +168,7 @@ class VariadorSimulado:
 
     def __init__(self) -> None:
         self._registros = {}
+        self._di_multispeed = 0
         for par in CATALOGO:
             minimo = par.limites[0] if par.limites else Decimal(0)
             if par.opciones:
@@ -180,6 +181,50 @@ class VariadorSimulado:
             (133, "general"): 30, (134, "general"): 500,
         })
 
+    def _remoto(self) -> bool:
+        seleccion = self._registros[220, "general"]
+        return seleccion in (1, 3, 6) or (seleccion == 5 and bool(self._registros[682, "general"] & 16))
+
+    def multispeed(self) -> dict:
+        remoto = self._remoto()
+        p_ref, p_mando = (222, 227) if remoto else (221, 224)
+        leer = lambda p: self._registros[p, "general"]
+        activo = leer(p_ref) == 8
+        errores = []
+        if not activo:
+            errores.append(f"P{p_ref:04d} = 8 (Multispeed)")
+        if leer(p_mando) != 1:
+            errores.append(f"P{p_mando:04d} = 1 (DIx)")
+        if leer(263) != 1:
+            errores.append("P0263 = 1 (Marcha/Parada)")
+        for p in (264, 265, 266):
+            if leer(p) != 13:
+                errores.append(f"P{p:04d} = 13 (Multispeed)")
+        for p in (267, 268, 269, 270):
+            if self._registros.get((p, "general"), 0) in (13, 32):
+                errores.append(f"P{p:04d}: no asignar otra entrada a Multispeed")
+        refs = [leer(p) for p in range(124, 132)]
+        inferior, superior = leer(133), min(leer(134), 500)
+        if not 0 <= inferior < superior:
+            errores.append("Límites P0133/P0134 incompatibles con el banco")
+        for p, valor in enumerate(refs, 124):
+            if not inferior <= valor <= superior:
+                errores.append(f"P{p:04d}: fuera de los límites positivos del banco")
+        habilitado = not errores
+        if not habilitado:
+            self._di_multispeed = 0
+        return {"activo": activo, "habilitado": habilitado,
+                "modo": "REM" if remoto else "LOC", "errores": errores,
+                "bits": self._di_multispeed, "parametro": 124 + self._di_multispeed,
+                "referencia_hz": refs[self._di_multispeed] / 10 if habilitado else None}
+
+    def seleccionar_di(self, entrada: int, valor: bool) -> dict:
+        if entrada not in (2, 3, 4) or not self.multispeed()["habilitado"]:
+            raise ErrorVariador("Multispeed no está correctamente parametrizado.")
+        mascara = 1 << (4 - entrada)
+        self._di_multispeed = (self._di_multispeed | mascara) if valor else (self._di_multispeed & ~mascara)
+        return self.multispeed()
+
     def _clave(self, registro: int) -> tuple[int, str]:
         if 1010 <= registro <= 1059:
             perfil = "rapp" if self.leer(1003) == 1 else "softplc"
@@ -191,10 +236,16 @@ class VariadorSimulado:
         if registro == 6:
             return int(bool(marcha))
         if registro == 680:
-            return (1 << 8) | (1 << 1) if marcha else 0
+            return ((1 << 8) | (1 << 1) if marcha else 0) | (1 << 12 if self._remoto() else 0)
+        if registro == 12:
+            ms = self.multispeed()
+            bits = ms["bits"]
+            return (int(bool(marcha)) | ((bits & 4) >> 1) | ((bits & 2) << 1) | ((bits & 1) << 3)) if ms["habilitado"] else 0
         if registro in (1, 2, 3, 4, 5, 7, 9, 10, 11, 30):
-            ref = self._registros[121, "general"] if marcha else 0
-            velocidad = max(0, ref - int(2 + math.sin(time.monotonic() * 3) * 2)) if marcha else 0
+            ms = self.multispeed()
+            ref = (round(ms["referencia_hz"] * 10) if ms["habilitado"] else self._registros[121, "general"]) if marcha else 0
+            # Modelo sencillo de frecuencia; no es una simulación física de la rampa.
+            velocidad = ref if ms["habilitado"] else (max(0, ref - int(2 + math.sin(time.monotonic() * 3) * 2)) if marcha else 0)
             valores = {1: ref, 2: velocidad, 3: 14 if marcha else 0, 4: 535, 5: velocidad,
                        7: round(velocidad * 0.76), 9: 360 if marcha else 0, 10: 5 if marcha else 0,
                        11: 82 if marcha else 0, 30: 34 if marcha else 28}
