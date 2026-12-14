@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Laboratorio remoto · UTN FRRA</title>
   <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="multispeed.css">
 </head>
 <body>
   <div class="franja">
@@ -29,6 +30,7 @@
     <button type="button" role="tab" id="tab-guias" aria-controls="guias" aria-selected="false" tabindex="-1">Guías de Trabajos Prácticos</button>
     <button type="button" role="tab" id="tab-manual" aria-controls="manual" aria-selected="false" tabindex="-1">Manual Variador CFW500</button>
     <button type="button" role="tab" id="tab-edicion" aria-controls="edicion" aria-selected="true">Modificar parámetros</button>
+    <button type="button" role="tab" id="tab-multispeed" aria-controls="multispeed" aria-selected="false" tabindex="-1">Multivelocidad</button>
     <button type="button" role="tab" id="tab-telemetria" aria-controls="telemetria" aria-selected="false" tabindex="-1">Telemetría</button>
     <button type="button" role="tab" id="tab-banco" aria-controls="banco" aria-selected="false" tabindex="-1">Sobre el banco de ensayos</button>
   </div>
@@ -94,6 +96,23 @@
         </article>
       </section>
     </div>
+    <section id="multispeed" class="panel-documentos" role="tabpanel" aria-labelledby="tab-multispeed" tabindex="0" hidden>
+      <h2 class="titulo-bloque">Control multivelocidad por software</h2>
+      <p class="sutil">Ensayo inicial: selección y verificación de P0683 mediante Modbus. No envía marcha ni cambia parámetros de configuración. En modo real, operar localmente con el motor detenido y deshabilitado.</p>
+      <div class="ms-resumen">
+        <div class="ms-dato"><span class="sutil">Fuente</span><strong id="ms-fuente">—</strong></div>
+        <div class="ms-dato"><span class="sutil">Referencia confirmada</span><strong id="ms-ref">—</strong></div>
+        <div class="ms-dato"><span class="sutil">P0683 crudo</span><strong id="ms-crudo">—</strong></div>
+        <div class="ms-dato"><span class="sutil">Frecuencia de salida</span><strong id="ms-salida">—</strong></div>
+        <div class="ms-dato"><span class="sutil">Estado</span><strong id="ms-estado">—</strong></div>
+      </div>
+      <h3>Velocidades preestablecidas</h3>
+      <p class="sutil">Editá las frecuencias (5 a 50 Hz), seleccioná una y confirmá la escritura. La selección no envía comandos automáticamente.</p>
+      <div id="ms-velocidades" class="ms-grid"></div>
+      <p>Selección: <strong id="ms-seleccion">—</strong></p>
+      <div class="acciones"><button id="ms-leer" type="button">Leer estado</button><button id="ms-aplicar" type="button" disabled>Aplicar y verificar referencia</button></div>
+      <p id="ms-resultado" class="resultado" role="status" aria-live="polite" hidden></p>
+    </section>
     <section id="telemetria" class="panel-documentos" role="tabpanel" aria-labelledby="tab-telemetria" tabindex="0" hidden>
       <h2 class="titulo-bloque">Telemetría</h2>
       <p>La telemetría se incorporará en una próxima versión.</p>
@@ -122,5 +141,6 @@
   <script src="pestanas.js"></script>
   <script src="app.js"></script>
   <script src="camaras.js"></script>
+  <script src="multispeed.js"></script>
 </body>
 </html>
