@@ -9,6 +9,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from .arduino import ArduinoReles, MandoArduino
 from .parametros import POR_CLAVE
 from .variador import ESCALA_REFERENCIA, ErrorVariador, RangoNoDisponible, SinComunicacion
 
@@ -43,10 +44,12 @@ class EntradaDigital(BaseModel):
 
 class Telemetria:
     def __init__(self, variador, operaciones: Lock, fuente: str, habilitada: bool,
-                 funciones_di: tuple[int, int, int] = (13, 8, 13)) -> None:
+                 funciones_di: tuple[int, int, int] = (13, 8, 13),
+                 reles: ArduinoReles | None = None) -> None:
         self.variador, self.operaciones, self.fuente = variador, operaciones, fuente
         self.habilitada = habilitada or fuente == "simulador"
         self.funciones_di = funciones_di
+        self.arduino = MandoArduino(reles, self._leer_una_vez) if reles else None
         self.estado = None
         self.error_mando = None
         self.parada = None
@@ -62,9 +65,14 @@ class Telemetria:
 
     @property
     def con_mando(self) -> bool:
+        if self.arduino:
+            return self.arduino.marcha or self.arduino.pendiente
         return self.parada is not None
 
     def _parar(self) -> None:
+        if self.arduino:
+            self._mover_rele(1, False)
+            return
         if not self.con_mando:
             return
         self.pendiente = True
@@ -76,6 +84,22 @@ class Telemetria:
 
     def vigilar(self, cerrar: bool = False) -> None:
         with self.operaciones:
+            if self.arduino:
+                try:
+                    if cerrar:
+                        self.arduino.desactivar()
+                    elif self.habilitada:
+                        if self.arduino.marcha:
+                            self.estado = self._leer_una_vez(ESTADO_LOGICO)
+                        self.arduino.vigilar()
+                except ErrorVariador as e:
+                    if self.arduino.reles.enlace is not None:
+                        self.arduino.desactivar()
+                    self.estado = None
+                    self.error_mando = str(e)
+                finally:
+                    self.pendiente = self.arduino.pendiente
+                return
             if not self.con_mando:
                 return
             try:
@@ -96,7 +120,7 @@ class Telemetria:
             return self.variador.estado_di()
         if not self.habilitada:
             return {"habilitadas": False, "entradas": [], "mensaje": "Mando serie deshabilitado en la mini PC."}
-        return self.di_serie
+        return self.arduino.estado() if self.arduino else self.di_serie
 
     def _configurar_di_serie(self, estado: int) -> tuple[int, tuple[bool, int, tuple[int, ...]]]:
         remoto = bool(estado & REMOTO)
@@ -127,11 +151,26 @@ class Telemetria:
     def consultar_di(self) -> dict:
         with self.operaciones:
             if self.fuente == "modbus" and self.habilitada and not self.pendiente:
-                self._configurar_di_serie(self._leer_una_vez(ESTADO_LOGICO))
+                if self.arduino:
+                    try:
+                        self.arduino.consultar()
+                    finally:
+                        self.pendiente = self.arduino.pendiente
+                else:
+                    self._configurar_di_serie(self._leer_una_vez(ESTADO_LOGICO))
             return self._respuesta_di()
 
     def _respuesta_di(self) -> dict:
         return {"entradas_digitales": self.estado_di(), "multispeed": self.estado_multispeed()}
+
+    def _mover_rele(self, entrada: int, valor: bool) -> None:
+        try:
+            self.arduino.mover(entrada, valor)
+            self.error_mando = None
+            if entrada == 1:
+                self.estado = None
+        finally:
+            self.pendiente = self.arduino.pendiente
 
     def seleccionar_di(self, orden: EntradaDigital) -> dict:
         with self.operaciones:
@@ -139,6 +178,9 @@ class Telemetria:
                 raise HTTPException(403, "Mando serie deshabilitado en la mini PC.")
             if self.pendiente:
                 raise HTTPException(409, "Parada pendiente.")
+            if self.arduino:
+                self._mover_rele(orden.entrada, orden.valor)
+                return self._respuesta_di()
             if self.fuente == "simulador":
                 self.variador.seleccionar_di(orden.entrada, orden.valor)
                 return self._respuesta_di()
@@ -188,11 +230,16 @@ class Telemetria:
 
     def ordenar(self, orden: Orden) -> dict:
         with self.operaciones:
+            if self.arduino and not self.habilitada:
+                raise HTTPException(403, "Mando Arduino deshabilitado en la mini PC.")
             if not orden.marcha:
                 self._parar()
                 return {"marcha": False}
             if not self.habilitada:
                 raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
+            if self.arduino:
+                self._mover_rele(1, True)
+                return {"marcha": True}
             if self.sentido_pendiente:
                 raise HTTPException(409, "Confirmá el sentido con la maneta antes de dar marcha.")
             if self.con_mando:
@@ -246,6 +293,8 @@ class Telemetria:
 
     def referencia(self, ajuste: AjusteReferencia | None = None) -> dict:
         with self.operaciones:
+            if self.arduino:
+                raise HTTPException(409, "Modo Arduino. La referencia se selecciona con las entradas físicas.")
             resultado = self._referencia(ajuste.hz if ajuste is not None else None)
             if ajuste is not None:
                 self.ms_serie = None
@@ -355,7 +404,7 @@ class Telemetria:
                 aviso = "El variador dejó de recibir la orden de marcha. Pasá la maneta a Parada antes de volver a arrancar."
         return {"lecturas": lecturas, "error": error, "error_mando": aviso, "habilitada": self.habilitada,
                 "marcha": self.con_mando and not self.pendiente, "pendiente": self.pendiente,
-                "girando": girando, "fuente": self.fuente, "multispeed": self.estado_multispeed(),
+                "girando": girando, "fuente": self.fuente, "mando_arduino": self.arduino is not None, "multispeed": self.estado_multispeed(),
                 "sentido": self.variador.sentido_di() if self.fuente == "simulador" else None,
                 "entradas_digitales": self.estado_di()}
 

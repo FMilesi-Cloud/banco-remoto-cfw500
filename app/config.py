@@ -3,7 +3,7 @@
 from pathlib import Path
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -39,6 +39,15 @@ class Settings(BaseSettings):
 
     # Funciones de DI2, DI3 y DI4 virtuales en modo Modbus.
     funciones_di_virtuales: tuple[Literal[0, 8, 13], Literal[0, 8, 13], Literal[0, 8, 13]] = (13, 8, 13)
+
+    puerto_arduino: str = ""
+
+    @model_validator(mode="after")
+    def separar_puertos(self):
+        arduino = self.puerto_arduino.strip().casefold()
+        if arduino and arduino == self.puerto_serie.strip().casefold():
+            raise ValueError("El Arduino y Modbus necesitan puertos COM distintos.")
+        return self
 
     carpeta_documentos: Path = Path("materiales")
 

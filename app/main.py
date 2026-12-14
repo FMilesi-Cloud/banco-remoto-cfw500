@@ -13,6 +13,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from .arduino import ArduinoReles
 from .camara import CamaraUSB, TIPO_MJPEG
 from .config import Settings
 from .documentos import rutas_documentos
@@ -34,7 +35,9 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                               s.direccion, s.timeout_s, s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
     operaciones = Lock()
-    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado, s.funciones_di_virtuales)
+    puerto_arduino = s.puerto_arduino.strip()
+    reles = ArduinoReles(puerto_arduino) if puerto_arduino and s.fuente == "modbus" else None
+    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado, s.funciones_di_virtuales, reles)
     indices = {"motor": s.camara_motor_usb, "tablero": s.camara_tablero_usb}
     capturas: dict[int, CamaraUSB] = {}
 

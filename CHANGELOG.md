@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.22] - 2026-12-14
+
+- Telemetría puede accionar DI1–DI4 mediante un Arduino Mega 2560 y una placa de relés. Se configura el COM USB con BANCO_PUERTO_ARDUINO y se verifica cada orden en P0012 por Modbus.
+- Se incluye el programa del Mega y una guía de instalación. El Mega desactiva los relés si deja de recibir comunicación de la app.
+
 ## [v1.1.21] - 2026-12-14
 
 - Las manetas virtuales por Modbus tienen asignaciones propias. DI2 y DI4 seleccionan Multispeed y DI3 selecciona sentido por defecto. Si se asignó Multispeed (13) a los bornes siguiendo la guía anterior, restaurá esas entradas físicas para evitar CONF.
