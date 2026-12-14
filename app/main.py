@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from .camara import CamaraUSB, TIPO_MJPEG
 from .config import Settings
 from .documentos import rutas_documentos
+from .multispeed import rutas_multispeed
 from .parametros import CATALOGO, POR_CLAVE, Parametro
 from .variador import ErrorVariador, SinComunicacion, VariadorModbus, VariadorSimulado
 
@@ -177,6 +178,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             "fuente": s.fuente,
         }
 
+    app.include_router(rutas_multispeed(s, variador, operaciones))
     app.include_router(rutas_documentos(s.carpeta_documentos))
     app.mount("/", StaticFiles(directory=STATIC, html=True), name="static")
     return app
