@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.18] - 2026-12-14
+
+- Telemetría consulta cada 100 ms cuando el enlace lo permite y muestra la frecuencia real de muestras completas junto a las gráficas.
+- Las señales de las gráficas se leen en bloques. La temperatura P0030 se consulta por separado una vez por segundo como máximo.
+
 ## [v1.1.17] - 2026-12-11
 
 - Telemetría incluye un potenciómetro virtual para elegir la referencia en Hz, aplicarla por Serie/USB y confirmarla leyendo P0683. Usa los límites del banco y del variador.
