@@ -197,7 +197,8 @@ class Telemetria:
                 aviso = "El variador dejó de recibir la orden de marcha. Pasá la maneta a Parada antes de volver a arrancar."
         return {"lecturas": lecturas, "error": error, "error_mando": aviso, "habilitada": self.habilitada,
                 "marcha": self.con_mando and not self.pendiente, "pendiente": self.pendiente,
-                "girando": girando, "fuente": self.fuente, "multispeed": self.estado_multispeed()}
+                "girando": girando, "fuente": self.fuente, "multispeed": self.estado_multispeed(),
+                "entradas_digitales": self.estado_di()}
 
     def _leer_una_vez(self, p: int) -> int:
         if self.fuente == "modbus":
