@@ -106,10 +106,27 @@
         <div class="ms-dato"><span class="sutil">Frecuencia de salida</span><strong id="ms-salida">—</strong></div>
         <div class="ms-dato"><span class="sutil">Estado</span><strong id="ms-estado">—</strong></div>
       </div>
-      <h3>Velocidades preestablecidas</h3>
-      <p class="sutil">Editá las frecuencias (5 a 50 Hz), seleccioná una y confirmá la escritura. La selección no envía comandos automáticamente.</p>
-      <div id="ms-velocidades" class="ms-grid"></div>
-      <p>Selección: <strong id="ms-seleccion">—</strong></p>
+      <div class="ms-layout">
+        <section class="ms-tablero" aria-labelledby="ms-titulo-tablero">
+          <h3 id="ms-titulo-tablero">Tablero de mando · selección de velocidad</h3>
+          <p class="sutil">Tres interruptores mantenidos de dos posiciones. DI virtuales (ejemplo DI2, DI3 y DI4); no accionan bornes físicos.</p>
+          <div class="ms-switches" id="ms-interruptores" role="group" aria-label="Selectores binarios de multivelocidad"></div>
+          <div class="ms-display">
+            <span>Combinación binaria</span><strong class="ms-code" id="ms-binario">000</strong>
+            <span>Referencia seleccionada</span><strong id="ms-seleccion">—</strong>
+          </div>
+          <p class="sutil">000 selecciona la primera velocidad; no equivale a una orden de parada.</p>
+        </section>
+        <section aria-labelledby="ms-titulo-parametros">
+          <h3 id="ms-titulo-parametros">Parametrización de referencias</h3>
+          <p class="sutil">Tabla equivalente a P0124–P0131 de WEG. Valores virtuales (5 a 50 Hz), no se escriben esos parámetros físicos.</p>
+          <table class="ms-table">
+            <thead><tr><th scope="col">DI2 DI3 DI4</th><th scope="col">Referencia</th><th scope="col">Hz</th></tr></thead>
+            <tbody id="ms-velocidades"></tbody>
+          </table>
+        </section>
+      </div>
+      <p class="sutil">Fuente de referencia real: Serial/USB (P0222 = 9). En esta etapa, la combinación se confirma explícitamente antes de escribir P0683; no envía marcha ni cambios durante el giro.</p>
       <div class="acciones"><button id="ms-leer" type="button">Leer estado</button><button id="ms-aplicar" type="button" disabled>Aplicar y verificar referencia</button></div>
       <p id="ms-resultado" class="resultado" role="status" aria-live="polite" hidden></p>
     </section>
