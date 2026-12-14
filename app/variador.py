@@ -176,6 +176,8 @@ class VariadorSimulado:
             (23, "general"): 382,
             (100, "general"): 50, (101, "general"): 50,
             (133, "general"): 30, (134, "general"): 500,
+            (5, "general"): 0, (403, "general"): 50,
+            (680, "general"): 0, (683, "general"): 0,
         })
 
     def _clave(self, registro: int) -> tuple[int, str]:
