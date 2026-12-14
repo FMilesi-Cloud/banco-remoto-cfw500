@@ -112,34 +112,35 @@
             </div>
             <div class="mando-di-col">
               <strong>DI2</strong>
-              <button class="maneta" id="mando-di2" data-ms-di="2" type="button" role="switch"
-                      aria-label="DI2, Multispeed, peso 4" aria-checked="false" disabled>
+              <button class="maneta" id="mando-di2" data-di="2" type="button" role="switch"
+                      aria-label="Entrada Digital DI2" aria-checked="false" disabled>
                 <span class="maneta-palanca" aria-hidden="true"></span>
                 <span class="maneta-marca" aria-hidden="true">I / O</span>
               </button>
-              <span>Multispeed · 4</span>
+              <span>Entrada Digital DI2</span>
             </div>
             <div class="mando-di-col">
               <strong>DI3</strong>
-              <button class="maneta" id="mando-di3" data-ms-di="3" type="button" role="switch"
-                      aria-label="DI3, Multispeed, peso 2" aria-checked="false" disabled>
+              <button class="maneta" id="mando-di3" data-di="3" type="button" role="switch"
+                      aria-label="Entrada Digital DI3" aria-checked="false" disabled>
                 <span class="maneta-palanca" aria-hidden="true"></span>
                 <span class="maneta-marca" aria-hidden="true">I / O</span>
               </button>
-              <span>Multispeed · 2</span>
+              <span>Entrada Digital DI3</span>
             </div>
             <div class="mando-di-col">
               <strong>DI4</strong>
-              <button class="maneta" id="mando-di4" data-ms-di="4" type="button" role="switch"
-                      aria-label="DI4, Multispeed, peso 1" aria-checked="false" disabled>
+              <button class="maneta" id="mando-di4" data-di="4" type="button" role="switch"
+                      aria-label="Entrada Digital DI4" aria-checked="false" disabled>
                 <span class="maneta-palanca" aria-hidden="true"></span>
                 <span class="maneta-marca" aria-hidden="true">I / O</span>
               </button>
-              <span>Multispeed · 1</span>
+              <span>Entrada Digital DI4</span>
             </div>
           </div>
           <p id="mando-estado" role="status">Conectando con el variador…</p>
-          <div class="mando-ms-info" role="status" aria-live="polite">
+          <p id="di-aviso" class="sutil" role="status"></p>
+          <div id="ms-info" class="mando-ms-info" role="status" aria-live="polite" hidden>
             <strong id="ms-estado">Multispeed no habilitado</strong>
             <p id="ms-referencia" hidden></p>
             <p id="ms-requisitos" class="sutil"></p>
