@@ -1,7 +1,12 @@
 # Multivelocidad por software — etapa 1
 
 Pestaña **Multivelocidad**, disponible en la aplicación existente. Ocho referencias editables
-de 5 a 50 Hz (una cifra decimal). Seleccionar una tarjeta no escribe al variador.
+de 5 a 50 Hz (una cifra decimal), etiquetadas como equivalentes virtuales P0124–P0131.
+Tres interruptores de maneta virtuales DI2 (peso 4), DI3 (peso 2) y DI4 (peso 1)
+seleccionan la fila binaria de la tabla. 000 selecciona P0124 y no significa parada.
+Mover un interruptor no escribe al variador hasta confirmar explícitamente.
+Las DI no son bornes físicos y los parámetros P0124–P0131 reales no se escriben;
+P0222 permanece en 9 (Serial/USB). La tabla representa la lógica Multispeed nativa.
 **Aplicar y verificar referencia** envía P0683 y confirma por lectura. P0005 indica
 la frecuencia de salida, no la referencia seleccionada. Las referencias preestablecidas
 se conservan en memoria del navegador hasta recargar la página.
@@ -10,7 +15,8 @@ se conservan en memoria del navegador hasta recargar la página.
 
 Cerrar la aplicación existente y arrancar con `BANCO_FUENTE=simulador` en .env.
 Abrir http://localhost:8200 y seleccionar Multivelocidad.
-Probar 25 Hz: P0683 debe mostrar 4096. A 50 Hz debe mostrar 8192.
+Probar DI2=1, DI3=0, DI4=0 (100): selecciona 25 Hz y al aplicar P0683 debe mostrar 4096.
+Con 111 selecciona 50 Hz; al aplicar debe mostrar 8192. Probar también las otras seis combinaciones.
 La frecuencia de salida permanece en cero: no se simula el giro en esta etapa.
 
 ## Prueba física supervisada (sin marcha)
