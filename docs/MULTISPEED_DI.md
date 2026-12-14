@@ -1,0 +1,39 @@
+# Práctica Multispeed — cuatro entradas virtuales
+
+Rama de pruebas basada en main, con el mando y las gráficas existentes.
+Usar BANCO_FUENTE=simulador en .env y reiniciar.
+
+## Parametrización de ejemplo (LOC)
+
+En Modificar parámetros, configurar y verificar individualmente:
+
+- P0220 = 0 (si se desea trabajar en LOC).
+- P0221 = 8 (Multispeed), P0224 = 1 (DIx).
+- P0263 = 1 (Marcha/Parada).
+- P0264, P0265 y P0266 = 13 (Multispeed).
+- P0124–P0131: 5, 10, 15, 20, 25, 30, 40, 50 Hz, respectivamente.
+- P0133/P0134: límites compatibles con las referencias y el banco.
+- No asignar otras entradas a Multispeed o 2ª rampa Multispeed.
+
+En REM, usar P0220=1, P0222=8 y P0227=1 en vez de los equivalentes LOC.
+La validación usa la fuente activa. Los límites de la práctica son 0 a 50 Hz,
+sin inversión de giro; se exigen las ocho referencias dentro de los límites.
+Las manetas DI2–DI4 se habilitan después de validar. DI1 conserva el mando de
+Telemetría; la combinación DI2 DI3 DI4 selecciona P0124 + código binario.
+Seleccionar 101 y dar marcha: 30 Hz de referencia y salida simulada.
+Cambiar a 111 durante la marcha: 50 Hz. DI1 a O: parada.
+El simulador reproduce selección y mando, no las rampas físicas.
+
+## Hardware real
+
+El mando serie DI1 original sigue disponible en las condiciones del backend
+existente. DI2–DI4 están bloqueadas en modo Modbus real. El arranque por este
+mando se rechaza si la fuente de referencia activa es Multispeed nativo.
+P0012 es de solo lectura: las manetas virtuales no pueden actuar sobre
+las DI físicas mediante ese registro. P0683 sirve para referencia serie,
+no reemplaza las entradas cuando P0221/P0222=8.
+
+Para ejecutar esta práctica sobre el motor real, conectar y verificar una interfaz
+de actuación de entradas (p. ej. relés del Arduino), su estado seguro y la lectura
+de P0012; integrar parada física, watchdog y pérdida de sesión.
+No configurar el variador físico en modo DI sin verificar previamente el cableado.
