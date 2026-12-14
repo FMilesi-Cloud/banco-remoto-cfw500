@@ -8,3 +8,29 @@
 .ms-tarjeta button[aria-pressed="true"] { background:var(--utn); color:white; border-color:var(--utn); font-weight:600; }
 #ms-aplicar { background:var(--utn); color:white; min-height:42px; font-weight:600; }
 #ms-seleccion { font-size:1.25rem; color:var(--utn-oscuro); }
+
+/* Tablero industrial de selección binaria */
+.ms-layout { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:24px; align-items:start; margin:20px 0; }
+.ms-layout h3 { margin:0 0 12px; color:var(--utn-oscuro); }
+.ms-tablero { padding:20px; background:#e7e9eb; border:1px solid #a5abb1; border-radius:8px; box-shadow:inset 0 0 0 4px #f0f1f2; }
+.ms-tablero h3 { color:#252b32; }
+.ms-switches { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:20px 0; }
+.ms-switch { display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 4px; min-width:0; border:1px solid #abb0b6; border-radius:5px; background:#f6f7f7; color:#242a31; }
+.ms-switch[aria-pressed="true"] { border-color:#626c77; background:#e0e5e8; }
+.ms-switch .ms-bit { font-size:.72rem; font-weight:600; color:#4b5563; }
+.ms-switch .ms-led { width:13px; height:13px; border-radius:50%; background:#69727a; border:2px solid #434a50; }
+.ms-switch[aria-pressed="true"] .ms-led { background:#53ce79; border-color:#176b39; box-shadow:0 0 5px #49a96e; }
+.ms-switch svg { display:block; width:100%; max-width:86px; height:auto; }
+.ms-lever { transform-origin:50px 53px; transform:rotate(-34deg); transition:transform .12s; }
+.ms-switch[aria-pressed="true"] .ms-lever { transform:rotate(34deg); }
+.ms-display { background:#222a2b; color:#d5f4d3; padding:14px; border:4px solid #6b7377; border-radius:5px; font-variant-numeric:tabular-nums; }
+.ms-display strong { display:block; font-size:1.45rem; color:#c9f7cf; margin-top:4px; }
+.ms-display .ms-code { font-family:Consolas,monospace; letter-spacing:.2em; }
+.ms-table { width:100%; border-collapse:collapse; font-size:.88rem; }
+.ms-table th,.ms-table td { text-align:left; border-bottom:1px solid var(--borde); padding:8px 6px; }
+.ms-table th { color:var(--utn-oscuro); }
+.ms-table tr.ms-activa { background:#eef0fc; box-shadow:inset 3px 0 var(--utn); }
+.ms-table input { width:100%; min-width:66px; max-width:105px; padding:6px; }
+.ms-table .ms-binary { font-family:Consolas,monospace; letter-spacing:.15em; white-space:nowrap; }
+.ms-table .ms-param { font-family:Consolas,monospace; }
+@media(max-width:850px) { .ms-layout { grid-template-columns:1fr; } }
