@@ -41,6 +41,9 @@ function actualizarManeta() {
   const ms = estadoVivo?.multispeed;
   if (!estadoVivo?.marcha && !estadoVivo?.pendiente && ms?.activo && !ms.habilitado) maneta.disabled = true;
   const di = estadoVivo?.entradas_digitales;
+  if (estadoVivo?.mando_arduino && !di?.habilitadas && !estadoVivo.marcha && !estadoVivo.pendiente) {
+    maneta.disabled = true;
+  }
   for (const b of manetasDI) {
     const entrada = di?.entradas.find(e => e.entrada === Number(b.dataset.di));
     b.setAttribute("aria-checked", String(Boolean(entrada?.valor)));
