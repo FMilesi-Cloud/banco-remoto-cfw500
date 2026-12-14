@@ -14,12 +14,23 @@ def preparar():
     return v
 
 
-def test_bloqueo_por_configuracion():
+def test_contactos_independientes_de_multispeed():
     v = preparar()
     v.escribir(265, 0)
     assert not v.multispeed()["habilitado"]
+    v.seleccionar_di(2, True)
+    assert v.leer(12) & 2
+    assert not v.multispeed()["habilitado"]
+    assert v.estado_di()["entradas"][0]["valor"] is True
+    v.escribir(265, 13)
+    assert v.multispeed()["habilitado"]
+    assert v.multispeed()["parametro"] == 128
+    v.escribir(221, 9)
+    assert v.leer(12) & 2
+    v.escribir(264, 14)
+    assert not v.estado_di()["entradas"][0]["simulada"]
     with pytest.raises(ErrorVariador):
-        v.seleccionar_di(2, True)
+        v.seleccionar_di(5, True)
 
 
 def test_ocho_combinaciones_y_marcha():
