@@ -166,3 +166,15 @@ html.camara-ampliada { overflow: hidden; }
   .camara-cabecera { padding: 6px 8px; flex-wrap: wrap; gap: 4px; }
   .camara-estado { font-size: .8rem; padding: 6px; }
 }
+
+/* Cuatro manetas iguales, en una fila (DI1–DI4). */
+.mando-di { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; align-items:start; }
+.mando-di-col { display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; min-width:0; }
+.mando-di-col > strong { color:var(--utn-oscuro); }
+.mando-di-col > span { font-size:.75rem; }
+.mando-di-col .maneta { flex: none; width:min(100%,96px); }
+.mando-di-col .maneta:disabled { opacity:.4; }
+.mando-ms-info { padding:10px 12px; border:1px solid var(--borde); border-radius:6px; margin:10px 0 14px; }
+.mando-ms-info p { margin:4px 0 0; font-size:.85rem; }
+#ms-estado { color:var(--utn-oscuro); }
+#ms-referencia { font-variant-numeric:tabular-nums; }
