@@ -1,0 +1,10 @@
+/* Multispeed de software, ensayo de referencias */
+.ms-resumen { display: grid; grid-template-columns: repeat(auto-fit,minmax(135px,1fr)); gap:12px; margin:20px 0; }
+.ms-dato { border:1px solid var(--borde); border-radius:8px; padding:12px; display:grid; gap:6px; }
+.ms-dato strong { font-size:1.25rem; color:var(--utn-oscuro); }
+.ms-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(132px,1fr)); gap:10px; margin:18px 0; }
+.ms-tarjeta { padding:10px; border:1px solid var(--borde); border-radius:8px; }
+.ms-tarjeta button { min-height:42px; }
+.ms-tarjeta button[aria-pressed="true"] { background:var(--utn); color:white; border-color:var(--utn); font-weight:600; }
+#ms-aplicar { background:var(--utn); color:white; min-height:42px; font-weight:600; }
+#ms-seleccion { font-size:1.25rem; color:var(--utn-oscuro); }
