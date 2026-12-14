@@ -18,8 +18,12 @@ En Modificar parámetros, configurar y verificar individualmente:
 En REM, usar P0220=1, P0222=8 y P0227=1 en vez de los equivalentes LOC.
 La validación usa la fuente activa. Los límites de la práctica son 0 a 50 Hz,
 sin inversión de giro; se exigen las ocho referencias dentro de los límites.
-Las manetas DI2–DI4 se habilitan después de validar. DI1 conserva el mando de
-Telemetría; la combinación DI2 DI3 DI4 selecciona P0124 + código binario.
+Las manetas DI2–DI4 son contactos virtuales genéricos, independientes de la función.
+En simulador cambian su estado incluso sin Multispeed configurado; P0012 refleja
+sus estados. Si la parametrización es válida, la combinación DI2 DI3 DI4 selecciona
+P0124 + código binario. DI1 conserva el mando de Telemetría.
+Otras funciones asignadas pueden cambiar el contacto, pero sus efectos aún no se simulan.
+Si se seleccionó Multispeed con parámetros incompatibles, se bloquea el arranque.
 Seleccionar 101 y dar marcha: 30 Hz de referencia y salida simulada.
 Cambiar a 111 durante la marcha: 50 Hz. DI1 a O: parada.
 El simulador reproduce selección y mando, no las rampas físicas.
