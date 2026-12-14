@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.19] - 2026-12-14
+
+- Telemetría muestra cuatro manetas DI1–DI4. DI1 conserva Marcha/Parada. En simulador, DI2–DI4 pueden seleccionar Multispeed o sentido de giro según P0264–P0266 y la fuente configurada.
+- Las entradas DI2–DI4 del banco real requieren una interfaz de actuación. La app indica cuándo solo están disponibles en simulación.
+
 ## [v1.1.18] - 2026-12-14
 
 - Telemetría consulta cada 100 ms cuando el enlace lo permite y muestra la frecuencia real de muestras completas junto a las gráficas.

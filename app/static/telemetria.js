@@ -4,6 +4,7 @@ const INTERVALO_TELEMETRIA_MS = 100;
 const panelVivo = document.getElementById("telemetria");
 const maneta = document.getElementById("mando-marcha");
 const estadoMando = document.getElementById("mando-estado");
+const manetasDI = [...document.querySelectorAll("[data-di]")];
 const errorVivo = document.getElementById("telemetria-error");
 const titulosVivos = {
   P0001: "Referencia de velocidad", P0002: "Velocidad del motor", P0003: "Corriente",
@@ -37,10 +38,39 @@ function actualizarManeta() {
   maneta.setAttribute("aria-checked", String(Boolean(estadoVivo?.marcha)));
   maneta.disabled = ocupadoVivo || !estadoVivo || (!estadoVivo.habilitada && !estadoVivo.marcha)
     || (!estadoVivo.marcha && !estadoVivo.pendiente && !estadoVivo.lecturas.some(dato => dato.valor !== null));
+  const ms = estadoVivo?.multispeed;
+  if (!estadoVivo?.marcha && !estadoVivo?.pendiente && ms?.activo && !ms.habilitado) maneta.disabled = true;
+  const di = estadoVivo?.entradas_digitales;
+  for (const b of manetasDI) {
+    const entrada = di?.entradas.find(e => e.entrada === Number(b.dataset.di));
+    b.setAttribute("aria-checked", String(Boolean(entrada?.valor)));
+    const etiqueta = b.nextElementSibling;
+    const funcion = entrada?.funcion;
+    const nombres = { 0: "Sin función", 8: "Sentido de giro", 13: "Multispeed" };
+    const texto = funcion == null ? "Contacto virtual" : nombres[funcion] ?? `Función ${funcion}`;
+    if (etiqueta.textContent !== texto) etiqueta.textContent = texto;
+    b.disabled = ocupadoVivo || !di?.habilitadas || Boolean(estadoVivo?.pendiente) ||
+      !estadoVivo?.lecturas.some(dato => dato.valor !== null);
+  }
+  const noSimuladas = di?.entradas.filter(e => !e.simulada).map(e => "DI" + e.entrada) || [];
+  document.getElementById("di-aviso").textContent = !di ? "Esperando estado de entradas." :
+    !di.habilitadas ? "Entradas virtuales disponibles en simulador; actuación física no conectada." :
+    noSimuladas.length ? "Funciones aún no simuladas: " + noSimuladas.join(", ") + ". Los contactos cambian de estado." : "";
+  document.getElementById("ms-info").hidden = !ms?.activo;
+  document.getElementById("ms-estado").textContent = ms?.habilitado ? "Multispeed habilitado · " + ms.modo : "Multispeed no habilitado";
+  const ref = document.getElementById("ms-referencia");
+  ref.hidden = !ms?.habilitado;
+  if (ms?.habilitado) ref.textContent = "DI2 DI3 DI4: " + ms.bits.toString(2).padStart(3,"0") +
+    " · P" + String(ms.parametro).padStart(4,"0") + " · " + ms.referencia_hz.toFixed(1) + " Hz";
+  document.getElementById("ms-requisitos").textContent = ms?.habilitado ? "Seleccioná la combinación y accioná DI1. Las manetas representan entradas virtuales." :
+    (ms?.errores || ["Esperando lectura de la parametrización."]).join(" · ");
   if (!estadoVivo) estadoMando.textContent = "Estado sin confirmar";
   else if (estadoVivo.pendiente) estadoMando.textContent = "Parada pendiente de confirmar";
   else if (estadoVivo.marcha && estadoVivo.girando === null) estadoMando.textContent = "Marcha · Movimiento sin confirmar";
-  else if (estadoVivo.marcha) estadoMando.textContent = estadoVivo.girando ? "Marcha · Motor girando" : "Marcha · Motor detenido";
+  else if (estadoVivo.marcha) {
+    const sentido = estadoVivo.sentido ? ` · Giro ${estadoVivo.sentido}` : "";
+    estadoMando.textContent = estadoVivo.girando ? "Marcha · Motor girando" + sentido : "Marcha · Motor detenido";
+  }
   else estadoMando.textContent = estadoVivo.habilitada ? "Sin orden de marcha" : "Mando físico deshabilitado";
 }
 
@@ -88,7 +118,7 @@ async function leerVivo() {
     actualizarManeta();
   } catch (e) {
     if (consulta.signal.aborted) return;
-    if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [] };
+    if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [], multispeed: null, entradas_digitales: null };
     const tiempo = performance.now();
     const vacias = new Map();
     guardarMuestraGraficas(vacias, tiempo);
@@ -196,6 +226,35 @@ potenciometro.addEventListener("submit", evento => {
   evento.preventDefault();
   if (!referenciaHz.disabled) consultarReferencia(referenciaHz.valueAsNumber);
 });
+
+for (const b of manetasDI) {
+  b.addEventListener("click", async () => {
+    if (ocupadoVivo || b.disabled || !estadoVivo?.entradas_digitales?.habilitadas) return;
+    ocupadoVivo = true;
+    detenerSondeoVivo();
+    actualizarManeta();
+    try {
+      const entrada = Number(b.dataset.di);
+      const valor = !estadoVivo.entradas_digitales.entradas.find(e => e.entrada === entrada).valor;
+      const respuesta = await fetch("api/telemetria/di", {
+        method: "POST", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({entrada, valor})
+      });
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(datos.detail || "Entrada rechazada.");
+      estadoVivo = {...estadoVivo, ...datos};
+      errorMando = "";
+    } catch (e) {
+      errorMando = e.message;
+      avisoVivo(errorMando);
+      estadoVivo = {...estadoVivo, multispeed: null, entradas_digitales: null};
+    } finally {
+      ocupadoVivo = false;
+      actualizarManeta();
+      leerVivo();
+    }
+  });
+}
 
 document.addEventListener("pestana-banco", () => {
   if (panelVivo.hidden && !registrandoGraficas()) {

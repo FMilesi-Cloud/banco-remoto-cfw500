@@ -170,6 +170,7 @@ class VariadorSimulado:
 
     def __init__(self) -> None:
         self._registros = {}
+        self._di_virtuales = 0
         for par in CATALOGO:
             minimo = par.limites[0] if par.limites else Decimal(0)
             if par.opciones:
@@ -183,6 +184,68 @@ class VariadorSimulado:
             (133, "general"): 30, (134, "general"): 500,
         })
 
+    def _remoto(self) -> bool:
+        seleccion = self._registros[220, "general"]
+        return seleccion in (1, 3, 6, 10) or (seleccion == 5 and bool(self._registros[682, "general"] & 16))
+
+    def sentido_di(self) -> str | None:
+        seleccion = self.leer(226 if self._remoto() else 223)
+        if seleccion != 4:
+            return None
+        di = [entrada for entrada in (2, 3, 4) if self.leer(262 + entrada) == 8]
+        if len(di) != 1:
+            return None
+        return "antihorario" if self._di_virtuales & (1 << (4 - di[0])) else "horario"
+
+    def multispeed(self) -> dict:
+        remoto = self._remoto()
+        p_ref, p_mando = (222, 227) if remoto else (221, 224)
+        leer = self.leer
+        activo = leer(p_ref) == 8
+        errores = []
+        if not activo:
+            errores.append(f"P{p_ref:04d} = 8 (Multispeed)")
+        if leer(p_mando) != 1:
+            errores.append(f"P{p_mando:04d} = 1 (DIx)")
+        if leer(263) != 1:
+            errores.append("P0263 = 1 (Marcha/Parada)")
+        mascara = sum(1 << (4 - di) for di in (2, 3, 4) if leer(262 + di) == 13)
+        if not mascara:
+            errores.append("Asigná Multispeed (13) a una o más entradas DI2–DI4")
+        for p in range(264, 271):
+            if leer(p) == 32 or (p >= 267 and leer(p) == 13):
+                errores.append(f"P{p:04d}: asignación fuera de las entradas virtuales Multispeed")
+        bits = self._di_virtuales & mascara
+        refs = [leer(p) for p in range(124, 132)]
+        inferior, superior = leer(133), min(leer(134), 500)
+        if not 0 <= inferior < superior:
+            errores.append("Límites P0133/P0134 incompatibles con el banco")
+        for p, valor in enumerate(refs, 124):
+            if (p - 124) & mascara == p - 124 and not inferior <= valor <= superior:
+                errores.append(f"P{p:04d}: fuera de los límites positivos del banco")
+        habilitado = not errores
+        return {"activo": activo, "habilitado": habilitado,
+                "modo": "REM" if remoto else "LOC", "errores": errores,
+                "bits": bits, "parametro": 124 + bits,
+                "referencia_hz": refs[bits] / 10 if habilitado else None}
+
+    def estado_di(self) -> dict:
+        """Estado de los contactos virtuales, independiente de su función asignada."""
+        entradas = []
+        for di in (2, 3, 4):
+            p = 262 + di
+            funcion = self._registros[p, "general"]
+            entradas.append({"entrada": di, "valor": bool(self._di_virtuales & (1 << (4 - di))),
+                             "funcion": funcion, "simulada": funcion in (0, 13) or (funcion == 8 and self.sentido_di() is not None)})
+        return {"habilitadas": True, "entradas": entradas}
+
+    def seleccionar_di(self, entrada: int, valor: bool) -> dict:
+        if entrada not in (2, 3, 4):
+            raise ErrorVariador("Entrada digital no disponible.")
+        mascara = 1 << (4 - entrada)
+        self._di_virtuales = (self._di_virtuales | mascara) if valor else (self._di_virtuales & ~mascara)
+        return self.estado_di()
+
     def _clave(self, registro: int) -> tuple[int, str]:
         if 1010 <= registro <= 1059:
             perfil = "rapp" if self.leer(1003) == 1 else "softplc"
@@ -194,9 +257,19 @@ class VariadorSimulado:
         if registro == 6:
             return int(bool(marcha))
         if registro == 680:
-            return (1 << 8) | (1 << 1) if marcha else 0
+            estado = (1 << 8) | (1 << 1) if marcha else 0
+            if marcha and self.sentido_di() == "horario":
+                estado |= 1 << 10
+            return estado | (1 << 12 if self._remoto() else 0)
+        if registro == 12:
+            bits = self._di_virtuales
+            return int(bool(marcha)) | ((bits & 4) >> 1) | ((bits & 2) << 1) | ((bits & 1) << 3)
         if registro in (1, 2, 3, 4, 5, 7, 9, 10, 11, 30):
-            if self._registros[221, "general"] == 9:
+            fuente = self.leer(222 if self._remoto() else 221)
+            if fuente == 8:
+                ms = self.multispeed()
+                ref = round(ms["referencia_hz"] * 10) if ms["habilitado"] else 0
+            elif fuente == 9:
                 crudo = self._registros[683, "general"]
                 firmado = crudo if crudo < 32768 else crudo - 65536
                 ref = round(abs(firmado) * self._registros[403, "general"] * 10 / ESCALA_REFERENCIA)
@@ -204,7 +277,7 @@ class VariadorSimulado:
                 ref = self._registros[121, "general"]
             if not marcha:
                 ref = 0
-            velocidad = max(0, ref - int(2 + math.sin(time.monotonic() * 3) * 2)) if marcha else 0
+            velocidad = ref if fuente == 8 else max(0, ref - int(2 + math.sin(time.monotonic() * 3) * 2))
             valores = {1: ref, 2: velocidad, 3: 14 if marcha else 0, 4: 535, 5: velocidad,
                        7: round(velocidad * 0.76), 9: 360 if marcha else 0, 10: 5 if marcha else 0,
                        11: 82 if marcha else 0, 30: 34 if marcha else 28}
