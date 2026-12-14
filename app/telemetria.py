@@ -18,6 +18,8 @@ REFERENCIA_SERIE = 683
 ESTADO_LOGICO = 680
 MARCHA = 1
 HABILITACION = 1 << 1
+HORARIO = 1 << 2
+MANDOS_AJENOS = (1 << 3) | (1 << 6) | (1 << 7)
 GIRANDO = 1 << 8
 REMOTO = 1 << 12
 COMANDO_GIRA = 1 << 1
@@ -46,6 +48,9 @@ class Telemetria:
         self.error_mando = None
         self.parada = None
         self.pendiente = False
+        self.sentido_pendiente = False
+        self.di_serie = None
+        self.ms_serie = None
         self.bloques = [(1, 11)]
         self.temperatura = None
         self.renovar_temperatura = 0.0
@@ -80,28 +85,103 @@ class Telemetria:
                 self.estado = None
                 self.error_mando = str(e)
 
-    def estado_multispeed(self) -> dict:
-        if self.fuente == "simulador":
-            return self.variador.multispeed()
-        return {"activo": False, "habilitado": False, "bits": 0,
-                "parametro": None, "referencia_hz": None,
-                "errores": ["DI2–DI4 físicas sin interfaz de actuación verificada. Disponible en simulador."]}
+    def estado_multispeed(self) -> dict | None:
+        return self.variador.multispeed() if self.fuente == "simulador" else self.ms_serie
 
-    def estado_di(self) -> dict:
+    def estado_di(self) -> dict | None:
         if self.fuente == "simulador":
             return self.variador.estado_di()
-        return {"habilitadas": False, "entradas": [
-            {"entrada": di, "valor": None, "funcion": None, "simulada": False}
-            for di in (2, 3, 4)]}
+        if not self.habilitada:
+            return {"habilitadas": False, "entradas": [], "mensaje": "Mando serie deshabilitado en la mini PC."}
+        return self.di_serie
+
+    def _configurar_di_serie(self, estado: int) -> tuple[int, tuple[bool, int, tuple[int, ...]]]:
+        remoto = bool(estado & REMOTO)
+        fuente = self._leer_una_vez(222 if remoto else 221)
+        giro = self._leer_una_vez(226 if remoto else 223)
+        funciones = self.variador.leer_bloque(264, 3, intentos=1)
+        palabra = self._leer_una_vez(PALABRA_CONTROL)
+        anteriores = {e["entrada"]: e for e in self.di_serie["entradas"]} if self.di_serie else {}
+        entradas = []
+        for di, funcion in enumerate(funciones, 2):
+            disponible = fuente == 9 and (funcion == 13 or (funcion == 8 and giro == 5 and funciones.count(8) == 1))
+            anterior = anteriores.get(di, {})
+            valor = not bool(palabra & HORARIO) if funcion == 8 else (
+                anterior.get("valor", False) if anterior.get("funcion") == funcion else False)
+            entradas.append({"entrada": di, "funcion": funcion, "valor": valor if disponible else None,
+                             "disponible": disponible})
+        firma = (remoto, fuente, tuple(funciones))
+        if self.ms_serie and self.ms_serie["firma"] != firma:
+            self.ms_serie = None
+            for entrada in entradas:
+                if entrada["funcion"] == 13 and entrada["disponible"]:
+                    entrada["valor"] = False
+        self.di_serie = {"habilitadas": any(e["disponible"] for e in entradas), "entradas": entradas,
+                         "mensaje": "Serie/USB · 13 = Multispeed · 8 = sentido (P0223/P0226 = 5)."
+                         if fuente == 9 else "Configurá P0221/P0222 = 9 para usar las manetas por Serie/USB."}
+        return palabra, firma
+
+    def consultar_di(self) -> dict:
+        with self.operaciones:
+            if self.fuente == "modbus" and self.habilitada and not self.pendiente:
+                self._configurar_di_serie(self._leer_una_vez(ESTADO_LOGICO))
+            return self._respuesta_di()
+
+    def _respuesta_di(self) -> dict:
+        return {"entradas_digitales": self.estado_di(), "multispeed": self.estado_multispeed()}
 
     def seleccionar_di(self, orden: EntradaDigital) -> dict:
         with self.operaciones:
-            if self.fuente != "simulador":
-                raise HTTPException(403, "Las DI virtuales no accionan entradas físicas del CFW500.")
+            if not self.habilitada:
+                raise HTTPException(403, "Mando serie deshabilitado en la mini PC.")
             if self.pendiente:
                 raise HTTPException(409, "Parada pendiente.")
-            self.variador.seleccionar_di(orden.entrada, orden.valor)
-            return {"entradas_digitales": self.estado_di(), "multispeed": self.estado_multispeed()}
+            if self.fuente == "simulador":
+                self.variador.seleccionar_di(orden.entrada, orden.valor)
+                return self._respuesta_di()
+
+            estado = self._leer_una_vez(ESTADO_LOGICO)
+            palabra, firma = self._configurar_di_serie(estado)
+            entrada = self.di_serie["entradas"][orden.entrada - 2]
+            if not entrada["disponible"]:
+                raise HTTPException(409, "La asignación de esa maneta no está disponible en el modo serie actual.")
+            if estado & (FALLA | SUBTENSION) or palabra & MANDOS_AJENOS:
+                raise HTTPException(409, "El variador informa falla, subtensión u otro mando activo.")
+            if not self.con_mando and (estado & (GIRANDO | COMANDO_GIRA) or palabra & MARCHA):
+                raise HTTPException(409, "El motor está bajo un mando ajeno a Telemetría.")
+            if entrada["funcion"] == 8:
+                if self.con_mando or self._leer_una_vez(5):
+                    raise HTTPException(409, "Pasá DI1 a Parada y esperá que P0005 llegue a cero antes de invertir.")
+                if self._leer_una_vez(REFERENCIA_SERIE) >= 32768:
+                    raise HTTPException(409, "Aplicá primero una referencia positiva desde el potenciómetro.")
+                nueva = palabra & ~HORARIO if orden.valor else palabra | HORARIO
+                self.sentido_pendiente = True
+                self._escribir_confirmado(PALABRA_CONTROL, nueva)
+                self.sentido_pendiente = False
+            else:
+                bits = sum(1 << (4 - e["entrada"]) for e in self.di_serie["entradas"]
+                           if e["funcion"] == 13 and (orden.valor if e is entrada else e["valor"]))
+                parametro = 124 + bits
+                crudo = self._leer_una_vez(parametro)
+                if crudo >= 32768:
+                    raise HTTPException(422, f"P{parametro:04d} debe contener una referencia positiva o cero.")
+                hz = Decimal(crudo) / 10
+                self._referencia(hz)
+                self.ms_serie = {"activo": True, "habilitado": True, "bits": bits, "parametro": parametro,
+                                 "referencia_hz": float(hz), "modo": "Serie/USB", "firma": firma}
+            entrada["valor"] = orden.valor
+            return self._respuesta_di()
+
+    def _escribir_confirmado(self, registro: int, crudo: int) -> None:
+        try:
+            self.variador.escribir(registro, crudo)
+            leido = self._leer_una_vez(registro)
+        except SinComunicacion as e:
+            self.di_serie = self.ms_serie = None
+            raise SinComunicacion(f"No se pudo confirmar P{registro:04d}. Consultá el estado antes de repetir.") from e
+        if leido != crudo:
+            self.di_serie = self.ms_serie = None
+            raise HTTPException(409, f"P{registro:04d} leído no coincide con el valor enviado.")
 
     def ordenar(self, orden: Orden) -> dict:
         with self.operaciones:
@@ -110,6 +190,8 @@ class Telemetria:
                 return {"marcha": False}
             if not self.habilitada:
                 raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
+            if self.sentido_pendiente:
+                raise HTTPException(409, "Confirmá el sentido con la maneta antes de dar marcha.")
             if self.con_mando:
                 if self.pendiente:
                     raise HTTPException(409, "Todavía hay una parada pendiente.")
@@ -130,7 +212,7 @@ class Telemetria:
                     raise HTTPException(409, "Configurá el watchdog serie para parar por rampa (P0313 = 1 y P0314 de 1,0 a 3,0 s).")
 
             palabra = self.variador.leer(PALABRA_CONTROL)
-            if palabra & (MARCHA | (1 << 3) | (1 << 6) | (1 << 7)):
+            if palabra & (MARCHA | MANDOS_AJENOS):
                 raise HTTPException(409, "La palabra serie tiene una orden de marcha, JOG, parada rápida o rearme activa.")
             self.parada = (palabra | HABILITACION) & ~MARCHA
             try:
@@ -146,41 +228,42 @@ class Telemetria:
 
     def referencia(self, ajuste: AjusteReferencia | None = None) -> dict:
         with self.operaciones:
-            if not self.habilitada:
-                raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
-            if self.pendiente:
-                raise HTTPException(409, "Todavía hay una parada pendiente.")
-            estado = self._leer_una_vez(ESTADO_LOGICO)
-            seleccion = 222 if estado & REMOTO else 221
-            if self._leer_una_vez(seleccion) != 9:
-                raise HTTPException(409, f"Para usar el potenciómetro, configurá P{seleccion:04d} = 9 (Serie/USB).")
-            nominal = self._leer_una_vez(403)
-            if not 0 < nominal <= 500:
-                raise HTTPException(409, "La frecuencia nominal del motor en P0403 no es válida.")
-            minimo = Decimal(self._leer_una_vez(133)) / 10
-            maximo_banco = POR_CLAVE[134, "general"].limites[1]
-            maximo_serie = Decimal(32767 * nominal * 10 // ESCALA_REFERENCIA) / 10
-            maximo = min(Decimal(self._leer_una_vez(134)) / 10, maximo_banco, maximo_serie)
-            if minimo > maximo:
-                raise HTTPException(409, "Revisá los límites de referencia P0133 y P0134.")
+            resultado = self._referencia(ajuste.hz if ajuste is not None else None)
             if ajuste is not None:
-                if estado & (FALLA | SUBTENSION):
-                    raise HTTPException(409, "El variador informa una falla o subtensión.")
-                if not minimo <= ajuste.hz <= maximo:
-                    raise HTTPException(422, f"La referencia debe estar entre {minimo} y {maximo} Hz.")
-                crudo = round(ajuste.hz * ESCALA_REFERENCIA / nominal)
-                try:
-                    self.variador.escribir(REFERENCIA_SERIE, crudo)
-                    leido = self._leer_una_vez(REFERENCIA_SERIE)
-                except SinComunicacion as e:
-                    raise SinComunicacion("No se pudo confirmar la referencia. Consultá el valor antes de volver a aplicarla.") from e
-                if leido != crudo:
-                    raise HTTPException(409, "La referencia leída no coincide con la enviada.")
-            else:
-                leido = self._leer_una_vez(REFERENCIA_SERIE)
-            firmado = leido if leido < 32768 else leido - 65536
-            return {"hz": round(firmado * nominal / ESCALA_REFERENCIA, 1),
-                    "minimo": float(minimo), "maximo": float(maximo)}
+                self.ms_serie = None
+            return resultado
+
+    def _referencia(self, hz: Decimal | None) -> dict:
+        if not self.habilitada:
+            raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
+        if self.pendiente:
+            raise HTTPException(409, "Todavía hay una parada pendiente.")
+        estado = self._leer_una_vez(ESTADO_LOGICO)
+        seleccion = 222 if estado & REMOTO else 221
+        if self._leer_una_vez(seleccion) != 9:
+            raise HTTPException(409, f"Para usar el potenciómetro, configurá P{seleccion:04d} = 9 (Serie/USB).")
+        nominal = self._leer_una_vez(403)
+        if not 0 < nominal <= 500:
+            raise HTTPException(409, "La frecuencia nominal del motor en P0403 no es válida.")
+        minimo = Decimal(self._leer_una_vez(133)) / 10
+        maximo_banco = POR_CLAVE[134, "general"].limites[1]
+        maximo_serie = Decimal(32767 * nominal * 10 // ESCALA_REFERENCIA) / 10
+        maximo = min(Decimal(self._leer_una_vez(134)) / 10, maximo_banco, maximo_serie)
+        if minimo > maximo:
+            raise HTTPException(409, "Revisá los límites de referencia P0133 y P0134.")
+        if hz is not None:
+            if estado & (FALLA | SUBTENSION):
+                raise HTTPException(409, "El variador informa una falla o subtensión.")
+            if not minimo <= hz <= maximo:
+                raise HTTPException(422, f"La referencia debe estar entre {minimo} y {maximo} Hz.")
+            crudo = round(hz * ESCALA_REFERENCIA / nominal)
+            self._escribir_confirmado(REFERENCIA_SERIE, crudo)
+            leido = crudo
+        else:
+            leido = self._leer_una_vez(REFERENCIA_SERIE)
+        firmado = leido if leido < 32768 else leido - 65536
+        return {"hz": round(firmado * nominal / ESCALA_REFERENCIA, 1),
+                "minimo": float(minimo), "maximo": float(maximo)}
 
     def muestra(self) -> dict:
         with self.operaciones:
@@ -279,10 +362,20 @@ def rutas_telemetria(telemetria: Telemetria) -> APIRouter:
         if origen is not None and urlparse(origen).netloc != request.headers.get("host"):
             raise HTTPException(403, "Origen no permitido.")
 
+    @router.get("/di")
+    def leer_di():
+        try:
+            return telemetria.consultar_di()
+        except ErrorVariador as e:
+            raise HTTPException(503, str(e)) from e
+
     @router.post("/di")
     def di(orden: EntradaDigital, request: Request):
         validar_origen(request)
-        return telemetria.seleccionar_di(orden)
+        try:
+            return telemetria.seleccionar_di(orden)
+        except ErrorVariador as e:
+            raise HTTPException(503 if isinstance(e, SinComunicacion) else 409, str(e)) from e
 
     @router.get("/referencia")
     def leer_referencia():
