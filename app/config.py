@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     # Pausa mínima entre un pedido y el siguiente. Si el variador "no responde" de a ratos, subirla (probar_enlace.py).
     pausa_s: float = Field(0.02, ge=0, le=1)
 
+    # Ensayo de referencia P0683 con motor detenido. Habilitar solo con supervisión local.
+    multispeed_prueba_real: bool = False
+
     # 127.0.0.1 = solo esta PC. Para la red del laboratorio o la IP pública: 0.0.0.0 (y abrir el puerto en el firewall).
     host: str = "127.0.0.1"
     puerto: int = Field(8200, ge=1, le=65535)
