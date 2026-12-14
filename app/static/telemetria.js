@@ -4,7 +4,7 @@ const INTERVALO_TELEMETRIA_MS = 125;
 const panelVivo = document.getElementById("telemetria");
 const maneta = document.getElementById("mando-marcha");
 const estadoMando = document.getElementById("mando-estado");
-const manetasMS = [...document.querySelectorAll("[data-ms-di]")];
+const manetasDI = [...document.querySelectorAll("[data-di]")];
 const errorVivo = document.getElementById("telemetria-error");
 const titulosVivos = {
   P0001: "Referencia de velocidad", P0002: "Velocidad del motor", P0003: "Corriente",
@@ -40,12 +40,18 @@ function actualizarManeta() {
     || (!estadoVivo.marcha && !estadoVivo.pendiente && !estadoVivo.lecturas.some(dato => dato.valor !== null));
   const ms = estadoVivo?.multispeed;
   if (!estadoVivo?.marcha && !estadoVivo?.pendiente && ms?.activo && !ms.habilitado) maneta.disabled = true;
-  for (const b of manetasMS) {
-    const bit = 1 << (4 - Number(b.dataset.msDi));
-    b.setAttribute("aria-checked", String(Boolean(ms?.habilitado && (ms.bits & bit))));
-    b.disabled = ocupadoVivo || !ms?.habilitado || Boolean(estadoVivo?.pendiente) ||
+  const di = estadoVivo?.entradas_digitales;
+  for (const b of manetasDI) {
+    const entrada = di?.entradas.find(e => e.entrada === Number(b.dataset.di));
+    b.setAttribute("aria-checked", String(Boolean(entrada?.valor)));
+    b.disabled = ocupadoVivo || !di?.habilitadas || Boolean(estadoVivo?.pendiente) ||
       !estadoVivo?.lecturas.some(dato => dato.valor !== null);
   }
+  const noSimuladas = di?.entradas.filter(e => !e.simulada).map(e => "DI" + e.entrada) || [];
+  document.getElementById("di-aviso").textContent = !di ? "Esperando estado de entradas." :
+    !di.habilitadas ? "Entradas virtuales disponibles en simulador; actuación física no conectada." :
+    noSimuladas.length ? "Funciones aún no simuladas: " + noSimuladas.join(", ") + ". Los contactos cambian de estado." : "";
+  document.getElementById("ms-info").hidden = !ms?.activo;
   document.getElementById("ms-estado").textContent = ms?.habilitado ? "Multispeed habilitado · " + ms.modo : "Multispeed no habilitado";
   const ref = document.getElementById("ms-referencia");
   ref.hidden = !ms?.habilitado;
@@ -85,7 +91,7 @@ async function leerVivo() {
     actualizarManeta();
   } catch (e) {
     if (consulta.signal.aborted) return;
-    if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [], multispeed: null };
+    if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [], multispeed: null, entradas_digitales: null };
     guardarMuestraGraficas(new Map());
     for (const dato of Object.values(valoresVivos)) dato.textContent = "—";
     avisoVivo(e.message);
@@ -140,22 +146,22 @@ maneta.addEventListener("click", async () => {
   }
 });
 
-for (const b of manetasMS) {
+for (const b of manetasDI) {
   b.addEventListener("click", async () => {
-    if (ocupadoVivo || b.disabled || !estadoVivo?.multispeed?.habilitado) return;
+    if (ocupadoVivo || b.disabled || !estadoVivo?.entradas_digitales?.habilitadas) return;
     ocupadoVivo = true;
     detenerSondeoVivo();
     actualizarManeta();
     try {
-      const entrada = Number(b.dataset.msDi);
-      const valor = !(estadoVivo.multispeed.bits & (1 << (4 - entrada)));
+      const entrada = Number(b.dataset.di);
+      const valor = !estadoVivo.entradas_digitales.entradas.find(e => e.entrada === entrada).valor;
       const respuesta = await fetch("api/telemetria/di", {
         method: "POST", headers: {"Content-Type": "application/json"},
         body: JSON.stringify({entrada, valor})
       });
       const datos = await respuesta.json();
       if (!respuesta.ok) throw new Error(datos.detail || "Entrada rechazada.");
-      estadoVivo = {...estadoVivo, multispeed: datos};
+      estadoVivo = {...estadoVivo, ...datos};
       errorMando = "";
     } catch (e) {
       errorMando = e.message;
