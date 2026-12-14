@@ -34,7 +34,7 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
                               s.direccion, s.timeout_s, s.pausa_s)
                 if s.fuente == "modbus" else VariadorSimulado())
     operaciones = Lock()
-    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado)
+    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado, s.funciones_di_virtuales)
     indices = {"motor": s.camara_motor_usb, "tablero": s.camara_tablero_usb}
     capturas: dict[int, CamaraUSB] = {}
 

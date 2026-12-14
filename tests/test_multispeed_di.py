@@ -87,7 +87,7 @@ def test_di_virtual_respeta_mando_fisico_deshabilitado():
 def preparar_di_serie():
     servicio, puerto = preparar_modbus()
     puerto.regs.update({5: 0, 133: 30, 134: 500, 221: 9, 223: 5,
-                        264: 13, 265: 8, 266: 13, 403: 50, 683: 0,
+                        264: 0, 265: 0, 266: 0, 403: 50, 683: 0,
                         124: 50, 125: 100, 128: 250, 129: 300})
     return servicio, puerto
 
@@ -133,3 +133,18 @@ def test_sentido_no_confirmado_impide_la_siguiente_marcha():
     with pytest.raises(HTTPException, match="Confirmá el sentido"):
         servicio.ordenar(Orden(marcha=True))
     assert puerto.regs[682] == 4
+
+def test_conf_multispeed_informa_p0047_y_bloquea_marcha():
+    servicio, puerto = preparar_di_serie()
+    puerto.regs.update({6: 5, 47: 17, 680: 64})
+    with pytest.raises(HTTPException, match="P0047 = 17"):
+        servicio.ordenar(Orden(marcha=True))
+    assert all(t[1] == 3 for t in puerto.tramas)
+
+
+def test_estado_de_arranque_muestra_registros_sin_escribir():
+    servicio, puerto = preparar_di_serie()
+    puerto.regs.update({6: 0, 680: 2})
+    with pytest.raises(HTTPException, match="P0006 = 0.*P0680 = 0x0002"):
+        servicio.ordenar(Orden(marcha=True))
+    assert all(t[1] == 3 for t in puerto.tramas)
