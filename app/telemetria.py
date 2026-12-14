@@ -79,13 +79,21 @@ class Telemetria:
                 "parametro": None, "referencia_hz": None,
                 "errores": ["DI2–DI4 físicas sin interfaz de actuación verificada. Disponible en simulador."]}
 
+    def estado_di(self) -> dict:
+        if self.fuente == "simulador":
+            return self.variador.estado_di()
+        return {"habilitadas": False, "entradas": [
+            {"entrada": di, "valor": None, "funcion": None, "simulada": False}
+            for di in (2, 3, 4)]}
+
     def seleccionar_di(self, orden: EntradaDigital) -> dict:
         with self.operaciones:
             if self.fuente != "simulador":
                 raise HTTPException(403, "Las DI virtuales no accionan entradas físicas del CFW500.")
             if self.pendiente:
                 raise HTTPException(409, "Parada pendiente.")
-            return self.variador.seleccionar_di(orden.entrada, orden.valor)
+            self.variador.seleccionar_di(orden.entrada, orden.valor)
+            return {"entradas_digitales": self.estado_di(), "multispeed": self.estado_multispeed()}
 
     def ordenar(self, orden: Orden) -> dict:
         with self.operaciones:
