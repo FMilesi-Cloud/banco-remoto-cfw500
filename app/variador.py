@@ -168,7 +168,7 @@ class VariadorSimulado:
 
     def __init__(self) -> None:
         self._registros = {}
-        self._di_multispeed = 0
+        self._di_virtuales = 0
         for par in CATALOGO:
             minimo = par.limites[0] if par.limites else Decimal(0)
             if par.opciones:
@@ -211,19 +211,27 @@ class VariadorSimulado:
             if not inferior <= valor <= superior:
                 errores.append(f"P{p:04d}: fuera de los límites positivos del banco")
         habilitado = not errores
-        if not habilitado:
-            self._di_multispeed = 0
         return {"activo": activo, "habilitado": habilitado,
                 "modo": "REM" if remoto else "LOC", "errores": errores,
-                "bits": self._di_multispeed, "parametro": 124 + self._di_multispeed,
-                "referencia_hz": refs[self._di_multispeed] / 10 if habilitado else None}
+                "bits": self._di_virtuales, "parametro": 124 + self._di_virtuales,
+                "referencia_hz": refs[self._di_virtuales] / 10 if habilitado else None}
+
+    def estado_di(self) -> dict:
+        """Estado de los contactos virtuales, independiente de su función asignada."""
+        entradas = []
+        for di in (2, 3, 4):
+            p = 262 + di
+            funcion = self._registros[p, "general"]
+            entradas.append({"entrada": di, "valor": bool(self._di_virtuales & (1 << (4 - di))),
+                             "funcion": funcion, "simulada": funcion in (0, 13)})
+        return {"habilitadas": True, "entradas": entradas}
 
     def seleccionar_di(self, entrada: int, valor: bool) -> dict:
-        if entrada not in (2, 3, 4) or not self.multispeed()["habilitado"]:
-            raise ErrorVariador("Multispeed no está correctamente parametrizado.")
+        if entrada not in (2, 3, 4):
+            raise ErrorVariador("Entrada digital no disponible.")
         mascara = 1 << (4 - entrada)
-        self._di_multispeed = (self._di_multispeed | mascara) if valor else (self._di_multispeed & ~mascara)
-        return self.multispeed()
+        self._di_virtuales = (self._di_virtuales | mascara) if valor else (self._di_virtuales & ~mascara)
+        return self.estado_di()
 
     def _clave(self, registro: int) -> tuple[int, str]:
         if 1010 <= registro <= 1059:
@@ -238,9 +246,8 @@ class VariadorSimulado:
         if registro == 680:
             return ((1 << 8) | (1 << 1) if marcha else 0) | (1 << 12 if self._remoto() else 0)
         if registro == 12:
-            ms = self.multispeed()
-            bits = ms["bits"]
-            return (int(bool(marcha)) | ((bits & 4) >> 1) | ((bits & 2) << 1) | ((bits & 1) << 3)) if ms["habilitado"] else 0
+            bits = self._di_virtuales
+            return int(bool(marcha)) | ((bits & 4) >> 1) | ((bits & 2) << 1) | ((bits & 1) << 3)
         if registro in (1, 2, 3, 4, 5, 7, 9, 10, 11, 30):
             ms = self.multispeed()
             ref = (round(ms["referencia_hz"] * 10) if ms["habilitado"] else self._registros[121, "general"]) if marcha else 0
