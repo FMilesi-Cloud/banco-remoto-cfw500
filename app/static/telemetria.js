@@ -166,7 +166,7 @@ for (const b of manetasDI) {
     } catch (e) {
       errorMando = e.message;
       avisoVivo(errorMando);
-      estadoVivo = {...estadoVivo, multispeed: null};
+      estadoVivo = {...estadoVivo, multispeed: null, entradas_digitales: null};
     } finally {
       ocupadoVivo = false;
       actualizarManeta();
