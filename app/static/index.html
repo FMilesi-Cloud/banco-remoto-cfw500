@@ -109,6 +109,16 @@
             <div><strong>Marcha / parada</strong><p id="mando-estado" role="status">Conectando con el variador…</p></div>
           </div>
           <p id="telemetria-error" class="error-valor" role="status" hidden></p>
+          <form id="potenciometro" class="potenciometro">
+            <label for="referencia-hz">Potenciómetro virtual</label>
+            <div class="ajuste-referencia">
+              <input id="referencia-hz" type="range" min="0" max="50" step="0.1" value="0"
+                     aria-label="Referencia de velocidad en Hz" aria-describedby="estado-referencia" disabled>
+              <output id="valor-referencia" for="referencia-hz">—</output>
+              <button id="aplicar-referencia" type="submit" disabled>Aplicar referencia</button>
+            </div>
+            <p id="estado-referencia" class="sutil" role="status"></p>
+          </form>
           <dl class="lecturas-vivas" id="lecturas-vivas" aria-label="Variables en vivo"></dl>
         </div>
         <div id="camaras-telemetria" class="lugar-camaras"></div>

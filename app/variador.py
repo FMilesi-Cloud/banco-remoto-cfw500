@@ -17,6 +17,8 @@ log = logging.getLogger(__name__)
 
 INTENTOS = 3  # como pymodbus en los scripts del laboratorio: un pedido perdido por ruido no corta la lectura
 
+ESCALA_REFERENCIA = 8192
+
 EXCEPCIONES = {
     1: "función no soportada",
     2: "el parámetro no existe",
@@ -177,6 +179,7 @@ class VariadorSimulado:
             (23, "general"): 382, (121, "general"): 300,
             (209, "general"): 13, (210, "general"): 1,
             (100, "general"): 50, (101, "general"): 50,
+            (221, "general"): 9, (403, "general"): 60, (683, "general"): 4096,
             (133, "general"): 30, (134, "general"): 500,
         })
 
@@ -193,7 +196,14 @@ class VariadorSimulado:
         if registro == 680:
             return (1 << 8) | (1 << 1) if marcha else 0
         if registro in (1, 2, 3, 4, 5, 7, 9, 10, 11, 30):
-            ref = self._registros[121, "general"] if marcha else 0
+            if self._registros[221, "general"] == 9:
+                crudo = self._registros[683, "general"]
+                firmado = crudo if crudo < 32768 else crudo - 65536
+                ref = round(abs(firmado) * self._registros[403, "general"] * 10 / ESCALA_REFERENCIA)
+            else:
+                ref = self._registros[121, "general"]
+            if not marcha:
+                ref = 0
             velocidad = max(0, ref - int(2 + math.sin(time.monotonic() * 3) * 2)) if marcha else 0
             valores = {1: ref, 2: velocidad, 3: 14 if marcha else 0, 4: 535, 5: velocidad,
                        7: round(velocidad * 0.76), 9: 360 if marcha else 0, 10: 5 if marcha else 0,

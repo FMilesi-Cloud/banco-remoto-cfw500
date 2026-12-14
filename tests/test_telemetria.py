@@ -1,3 +1,4 @@
+from decimal import Decimal
 from threading import Lock
 
 import pytest
@@ -6,7 +7,7 @@ from fastapi.testclient import TestClient
 
 from app.config import Settings
 from app.main import crear_app
-from app.telemetria import Orden, REGISTROS, Telemetria
+from app.telemetria import AjusteReferencia, Orden, REGISTROS, Telemetria
 from app.variador import SinComunicacion
 from tests.test_banco import CFW500Falso, modbus
 
@@ -110,3 +111,40 @@ def test_un_fallo_de_lectura_no_envia_parada_y_el_cierre_del_servidor_si():
     puerto.mudo = False
     servicio.vigilar(cerrar=True)
     assert puerto.regs[682] == 6
+
+
+def test_potenciometro_convierte_limita_y_confirma_por_modbus():
+    servicio, puerto = preparar_modbus()
+    puerto.regs.update({133: 30, 134: 600, 221: 9, 403: 60, 683: 0})
+    with pytest.raises(HTTPException, match="entre 3 y 50"):
+        servicio.referencia(AjusteReferencia(hz=Decimal("51")))
+    assert all(trama[1] == 3 for trama in puerto.tramas)
+    assert servicio.referencia(AjusteReferencia(hz=Decimal("30"))) == {
+        "hz": 30.0, "minimo": 3.0, "maximo": 50.0,
+    }
+    assert puerto.regs[683] == 4096
+    assert int.from_bytes(puerto.tramas[-1][2:4], "big") == 683
+    assert puerto.tramas[-1][1] == 3
+
+    puerto.regs[680] = 1 << 12
+    puerto.regs[222] = 0
+    with pytest.raises(HTTPException, match="P0222"):
+        servicio.referencia(AjusteReferencia(hz=Decimal("35")))
+    puerto.regs[222] = 9
+    puerto.modo_escritura = "sin_efecto"
+    with pytest.raises(HTTPException, match="no coincide"):
+        servicio.referencia(AjusteReferencia(hz=Decimal("35")))
+
+
+def test_potenciometro_cambia_referencia_en_marcha_simulada():
+    app = crear_app(Settings(fuente="simulador", camara_motor_usb=None, camara_tablero_usb=None))
+    with TestClient(app) as cliente:
+        ruta = "/api/telemetria/referencia"
+        assert cliente.get(ruta).json()["hz"] == 30
+        assert cliente.put(ruta, json={"hz": 23.1}).json()["hz"] == 23.1
+        assert cliente.post("/api/telemetria/mando", json={"marcha": True}).status_code == 200
+        assert cliente.put(ruta, json={"hz": 35.2}).json()["hz"] == 35.2
+        lecturas = {dato["codigo"]: dato["valor"] for dato in cliente.get("/api/telemetria").json()["lecturas"]}
+        assert lecturas["P0001"] == 35.2
+        assert cliente.put(ruta, json={"hz": 2.9}).status_code == 422
+        assert cliente.get(ruta).json()["hz"] == 35.2
