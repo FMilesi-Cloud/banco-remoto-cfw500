@@ -49,20 +49,20 @@ function actualizarManeta() {
     const nombres = { 0: "Sin función", 8: "Sentido de giro", 13: "Multispeed" };
     const texto = funcion == null ? "Contacto virtual" : nombres[funcion] ?? `Función ${funcion}`;
     if (etiqueta.textContent !== texto) etiqueta.textContent = texto;
-    b.disabled = ocupadoVivo || !di?.habilitadas || Boolean(estadoVivo?.pendiente) ||
+    b.disabled = ocupadoVivo || !di?.habilitadas || entrada?.disponible === false || Boolean(estadoVivo?.pendiente) ||
       !estadoVivo?.lecturas.some(dato => dato.valor !== null);
   }
-  const noSimuladas = di?.entradas.filter(e => !e.simulada).map(e => "DI" + e.entrada) || [];
+  const noSimuladas = di?.entradas.filter(e => e.simulada === false).map(e => "DI" + e.entrada) || [];
   document.getElementById("di-aviso").textContent = !di ? "Esperando estado de entradas." :
-    !di.habilitadas ? "Entradas virtuales disponibles en simulador; actuación física no conectada." :
-    noSimuladas.length ? "Funciones aún no simuladas: " + noSimuladas.join(", ") + ". Los contactos cambian de estado." : "";
+    di.mensaje ?? (
+    noSimuladas.length ? "Funciones aún no simuladas: " + noSimuladas.join(", ") + ". Los contactos cambian de estado." : "");
   document.getElementById("ms-info").hidden = !ms?.activo;
   document.getElementById("ms-estado").textContent = ms?.habilitado ? "Multispeed habilitado · " + ms.modo : "Multispeed no habilitado";
   const ref = document.getElementById("ms-referencia");
   ref.hidden = !ms?.habilitado;
   if (ms?.habilitado) ref.textContent = "DI2 DI3 DI4: " + ms.bits.toString(2).padStart(3,"0") +
     " · P" + String(ms.parametro).padStart(4,"0") + " · " + ms.referencia_hz.toFixed(1) + " Hz";
-  document.getElementById("ms-requisitos").textContent = ms?.habilitado ? "Seleccioná la combinación y accioná DI1. Las manetas representan entradas virtuales." :
+  document.getElementById("ms-requisitos").textContent = ms?.habilitado ? (estadoVivo.fuente === "modbus" ? "Referencia confirmada en P0683." : "Seleccioná la combinación y accioná DI1.") :
     (ms?.errores || ["Esperando lectura de la parametrización."]).join(" · ");
   if (!estadoVivo) estadoMando.textContent = "Estado sin confirmar";
   else if (estadoVivo.pendiente) estadoMando.textContent = "Parada pendiente de confirmar";
@@ -263,6 +263,17 @@ document.addEventListener("pestana-banco", () => {
     indicadorCadencia.textContent = "Midiendo la frecuencia de muestreo…";
   }
   else leerVivo();
-  if (!panelVivo.hidden) consultarReferencia();
+  if (!panelVivo.hidden) {
+    consultarReferencia();
+    fetch("api/telemetria/di", { cache: "no-store" }).then(async respuesta => {
+      if (!respuesta.ok) {
+        const datos = await respuesta.json();
+        throw new Error(datos.detail);
+      }
+    }).catch(error => {
+      errorMando = error.message;
+      avisoVivo(errorMando);
+    });
+  }
 });
 window.addEventListener("pagehide", detenerSondeoVivo);

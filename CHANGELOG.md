@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.20] - 2026-12-14
+
+- DI2–DI4 pueden manejar Multispeed por software y seleccionar el sentido por Serie/USB, con confirmación de los registros del variador.
+- La selección de sentido en el banco real se hace con el motor parado. DI1 conserva la orden de marcha para el nuevo sentido.
+
 ## [v1.1.19] - 2026-12-14
 
 - Telemetría muestra cuatro manetas DI1–DI4. DI1 conserva Marcha/Parada. En simulador, DI2–DI4 pueden seleccionar Multispeed o sentido de giro según P0264–P0266 y la fuente configurada.

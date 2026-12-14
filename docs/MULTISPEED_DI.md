@@ -30,15 +30,12 @@ Seleccionar 101 y dar marcha: 30 Hz de referencia y salida simulada.
 Cambiar a 111 durante la marcha: 50 Hz. DI1 a O: parada.
 El simulador reproduce selección y mando, no las rampas físicas.
 
-## Hardware real
+## Banco real por Serie/USB
 
-El mando serie DI1 original sigue disponible en las condiciones del backend
-existente. DI2–DI4 están bloqueadas en modo Modbus real.
-P0012 es de solo lectura: las manetas virtuales no pueden actuar sobre
-las DI físicas mediante ese registro. P0683 sirve para referencia serie,
-no reemplaza las entradas cuando P0221/P0222=8.
+Con el mando serie de la mini PC habilitado y el motor parado, seleccioná **P0221 = 9 y P0224 = 2** en Local, o **P0222 = 9 y P0227 = 2** en Remoto. Mantené la configuración del watchdog de la práctica. P0403 debe contener la frecuencia nominal del motor.
 
-Para ejecutar esta práctica sobre el motor real, conectar y verificar una interfaz
-de actuación de entradas (p. ej. relés del Arduino), su estado seguro y la lectura
-de P0012; y verificar la parada física y el watchdog.
-No configurar el variador físico en modo DI sin verificar previamente el cableado.
+- **Multispeed por software.** Asigná **13** en P0264, P0265 o P0266 a cada maneta que deba seleccionar velocidad. DI2 pesa 4, DI3 pesa 2 y DI4 pesa 1. La app suma esos pesos para seleccionar P0124–P0131 y convierte esa referencia en una escritura verificada de P0683. Podés cambiar la combinación durante la marcha ordenada desde la app. La opción 8 de P0221/P0222 corresponde al Multispeed nativo por bornes.
+- **Sentido de giro.** Asigná **8** a una sola entre DI2–DI4 y seleccioná **5** en P0223 (Local) o P0226 (Remoto). Poné DI1 en Parada y esperá que P0005 llegue a cero antes de mover esa maneta. O selecciona horario e I antihorario. La siguiente marcha se pide con DI1.
+- **Ejemplo combinado.** P0264 = 13, P0265 = 8 y P0266 = 13 permiten elegir P0124, P0125, P0128 o P0129 mediante DI2 y DI4, y seleccionar el sentido mediante DI3.
+
+P0264–P0266 se usan como asignaciones de las manetas en la app. El cambio viaja por Modbus y se confirma leyendo P0682 o P0683. P0012 sigue mostrando el estado eléctrico de los bornes. Las demás funciones de las entradas todavía no se traducen a comandos serie.
