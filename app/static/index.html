@@ -100,13 +100,50 @@
       <div class="area-parametros area-telemetria">
         <div class="panel-parametro">
           <h2 class="titulo-bloque">Telemetría</h2>
-          <div class="mando">
-            <button class="maneta" id="mando-marcha" type="button" role="switch"
-                    aria-label="Marcha del variador" aria-checked="false" aria-describedby="mando-estado" disabled>
-              <span class="maneta-palanca" aria-hidden="true"></span>
-              <span class="maneta-marca" aria-hidden="true">I / O</span>
-            </button>
-            <div><strong>Marcha / parada</strong><p id="mando-estado" role="status">Conectando con el variador…</p></div>
+          <div class="mando mando-di" role="group" aria-label="Tablero de entradas digitales virtuales">
+            <div class="mando-di-col">
+              <strong>DI1</strong>
+              <button class="maneta" id="mando-marcha" type="button" role="switch"
+                      aria-label="Marcha del variador" aria-checked="false" aria-describedby="mando-estado" disabled>
+                <span class="maneta-palanca" aria-hidden="true"></span>
+                <span class="maneta-marca" aria-hidden="true">I / O</span>
+              </button>
+              <span>Marcha / parada</span>
+            </div>
+            <div class="mando-di-col">
+              <strong>DI2</strong>
+              <button class="maneta" id="mando-di2" data-di="2" type="button" role="switch"
+                      aria-label="Entrada Digital DI2" aria-checked="false" disabled>
+                <span class="maneta-palanca" aria-hidden="true"></span>
+                <span class="maneta-marca" aria-hidden="true">I / O</span>
+              </button>
+              <span>Entrada Digital DI2</span>
+            </div>
+            <div class="mando-di-col">
+              <strong>DI3</strong>
+              <button class="maneta" id="mando-di3" data-di="3" type="button" role="switch"
+                      aria-label="Entrada Digital DI3" aria-checked="false" disabled>
+                <span class="maneta-palanca" aria-hidden="true"></span>
+                <span class="maneta-marca" aria-hidden="true">I / O</span>
+              </button>
+              <span>Entrada Digital DI3</span>
+            </div>
+            <div class="mando-di-col">
+              <strong>DI4</strong>
+              <button class="maneta" id="mando-di4" data-di="4" type="button" role="switch"
+                      aria-label="Entrada Digital DI4" aria-checked="false" disabled>
+                <span class="maneta-palanca" aria-hidden="true"></span>
+                <span class="maneta-marca" aria-hidden="true">I / O</span>
+              </button>
+              <span>Entrada Digital DI4</span>
+            </div>
+          </div>
+          <p id="mando-estado" role="status">Conectando con el variador…</p>
+          <p id="di-aviso" class="sutil" role="status"></p>
+          <div id="ms-info" class="mando-ms-info" role="status" aria-live="polite" hidden>
+            <strong id="ms-estado">Multispeed no habilitado</strong>
+            <p id="ms-referencia" hidden></p>
+            <p id="ms-requisitos" class="sutil"></p>
           </div>
           <p id="telemetria-error" class="error-valor" role="status" hidden></p>
           <form id="potenciometro" class="potenciometro">

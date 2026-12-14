@@ -173,3 +173,15 @@ html.camara-ampliada { overflow: hidden; }
 .ajuste-referencia input { flex: 1 1 140px; min-width: 0; accent-color: var(--utn); }
 .ajuste-referencia output { min-width: 5.5ch; font-variant-numeric: tabular-nums; }
 .potenciometro p { margin: 0; font-size: .85rem; }
+
+/* Cuatro manetas iguales, en una fila (DI1–DI4). */
+.mando-di { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; align-items:start; }
+.mando-di-col { display:flex; flex-direction:column; align-items:center; text-align:center; gap:6px; min-width:0; }
+.mando-di-col > strong { color:var(--utn-oscuro); }
+.mando-di-col > span { font-size:.75rem; }
+.mando-di-col .maneta { flex: none; width:min(100%,96px); }
+.mando-di-col .maneta:disabled { opacity:.4; }
+.mando-ms-info { padding:10px 12px; border:1px solid var(--borde); border-radius:6px; margin:10px 0 14px; }
+.mando-ms-info p { margin:4px 0 0; font-size:.85rem; }
+#ms-estado { color:var(--utn-oscuro); }
+#ms-referencia { font-variant-numeric:tabular-nums; }

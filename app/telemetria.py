@@ -33,6 +33,11 @@ class AjusteReferencia(BaseModel):
     hz: Decimal = Field(ge=0, max_digits=4, decimal_places=1)
 
 
+class EntradaDigital(BaseModel):
+    entrada: int = Field(ge=2, le=4)
+    valor: bool
+
+
 class Telemetria:
     def __init__(self, variador, operaciones: Lock, fuente: str, habilitada: bool) -> None:
         self.variador, self.operaciones, self.fuente = variador, operaciones, fuente
@@ -75,6 +80,29 @@ class Telemetria:
                 self.estado = None
                 self.error_mando = str(e)
 
+    def estado_multispeed(self) -> dict:
+        if self.fuente == "simulador":
+            return self.variador.multispeed()
+        return {"activo": False, "habilitado": False, "bits": 0,
+                "parametro": None, "referencia_hz": None,
+                "errores": ["DI2–DI4 físicas sin interfaz de actuación verificada. Disponible en simulador."]}
+
+    def estado_di(self) -> dict:
+        if self.fuente == "simulador":
+            return self.variador.estado_di()
+        return {"habilitadas": False, "entradas": [
+            {"entrada": di, "valor": None, "funcion": None, "simulada": False}
+            for di in (2, 3, 4)]}
+
+    def seleccionar_di(self, orden: EntradaDigital) -> dict:
+        with self.operaciones:
+            if self.fuente != "simulador":
+                raise HTTPException(403, "Las DI virtuales no accionan entradas físicas del CFW500.")
+            if self.pendiente:
+                raise HTTPException(409, "Parada pendiente.")
+            self.variador.seleccionar_di(orden.entrada, orden.valor)
+            return {"entradas_digitales": self.estado_di(), "multispeed": self.estado_multispeed()}
+
     def ordenar(self, orden: Orden) -> dict:
         with self.operaciones:
             if not orden.marcha:
@@ -90,6 +118,10 @@ class Telemetria:
             estado = self.variador.leer(ESTADO_LOGICO)
             if self.variador.leer(6) != 0 or estado & (GIRANDO | COMANDO_GIRA):
                 raise HTTPException(409, "El variador debe estar listo, parado y sin una orden de marcha activa.")
+            if self.fuente == "simulador":
+                ms = self.estado_multispeed()
+                if ms["activo"] and not ms["habilitado"]:
+                    raise HTTPException(409, "Multispeed incompleto: " + "; ".join(ms["errores"]))
             if self.fuente == "modbus":
                 seleccion = 227 if estado & REMOTO else 224
                 if self.variador.leer(seleccion) != 2:
@@ -222,7 +254,9 @@ class Telemetria:
                 aviso = "El variador dejó de recibir la orden de marcha. Pasá la maneta a Parada antes de volver a arrancar."
         return {"lecturas": lecturas, "error": error, "error_mando": aviso, "habilitada": self.habilitada,
                 "marcha": self.con_mando and not self.pendiente, "pendiente": self.pendiente,
-                "girando": girando, "fuente": self.fuente}
+                "girando": girando, "fuente": self.fuente, "multispeed": self.estado_multispeed(),
+                "sentido": self.variador.sentido_di() if self.fuente == "simulador" else None,
+                "entradas_digitales": self.estado_di()}
 
     def _leer_una_vez(self, p: int) -> int:
         if self.fuente == "modbus":
@@ -244,6 +278,11 @@ def rutas_telemetria(telemetria: Telemetria) -> APIRouter:
         origen = request.headers.get("origin")
         if origen is not None and urlparse(origen).netloc != request.headers.get("host"):
             raise HTTPException(403, "Origen no permitido.")
+
+    @router.post("/di")
+    def di(orden: EntradaDigital, request: Request):
+        validar_origen(request)
+        return telemetria.seleccionar_di(orden)
 
     @router.get("/referencia")
     def leer_referencia():
