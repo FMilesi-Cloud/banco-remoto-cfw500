@@ -51,6 +51,12 @@ En el banco físico, la maneta usa la palabra serie P0682. Desde el variador, se
 
 La pantalla confirma la orden mediante lectura de P0682 y muestra el estado de movimiento que informa P0680. La orden sigue activa al cambiar de pestaña o cerrar el navegador. Para detener el banco desde la app, volvé a Telemetría y pasá la maneta a Parada. El servidor mantiene el enlace serie durante la marcha. El watchdog del variador sigue actuando si pierde ese enlace, y el servidor envía una orden de parada al cerrarse. Si el variador pierde la orden o informa una falla, la pantalla lo indica y la app no reenvía la marcha automáticamente. La parada de emergencia física debe quedar accesible.
 
+### Potenciómetro virtual
+
+Con el variador parado, seleccioná **Serie/USB** para la referencia de velocidad mediante **P0221 = 9** en local o **P0222 = 9** en remoto. El mando físico debe estar habilitado y P0403 debe contener la frecuencia nominal del motor.
+
+En Telemetría, deslizá el potenciómetro para elegir la referencia y presioná **Aplicar referencia**. La app confirma la escritura volviendo a leer P0683. Podés ajustar el valor antes de dar marcha o durante una práctica. P0001 muestra la referencia que utiliza el variador y P0005 muestra la frecuencia de salida.
+
 ## Biblioteca de documentos
 
 El manual WEG del CFW500 V3.8X viene incluido y se puede leer y descargar desde su pestaña.

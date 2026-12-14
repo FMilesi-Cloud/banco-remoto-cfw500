@@ -1,18 +1,20 @@
 """Lecturas en vivo y mando de marcha por la interfaz serie del banco."""
 
 from contextlib import suppress
+from decimal import Decimal
 from threading import Lock
 from time import monotonic
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .parametros import POR_CLAVE
-from .variador import ErrorVariador, RangoNoDisponible, SinComunicacion
+from .variador import ESCALA_REFERENCIA, ErrorVariador, RangoNoDisponible, SinComunicacion
 
 REGISTROS = (1, 2, 3, 4, 5, 7, 9, 10, 11, 30)
 PALABRA_CONTROL = 682
+REFERENCIA_SERIE = 683
 ESTADO_LOGICO = 680
 MARCHA = 1
 HABILITACION = 1 << 1
@@ -25,6 +27,10 @@ FALLA = 1 << 15
 
 class Orden(BaseModel):
     marcha: bool
+
+
+class AjusteReferencia(BaseModel):
+    hz: Decimal = Field(ge=0, max_digits=4, decimal_places=1)
 
 
 class Telemetria:
@@ -104,6 +110,44 @@ class Telemetria:
                 raise
             return {"marcha": True}
 
+    def referencia(self, ajuste: AjusteReferencia | None = None) -> dict:
+        with self.operaciones:
+            if not self.habilitada:
+                raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
+            if self.pendiente:
+                raise HTTPException(409, "Todavía hay una parada pendiente.")
+            estado = self._leer_una_vez(ESTADO_LOGICO)
+            seleccion = 222 if estado & REMOTO else 221
+            if self._leer_una_vez(seleccion) != 9:
+                raise HTTPException(409, f"Para usar el potenciómetro, configurá P{seleccion:04d} = 9 (Serie/USB).")
+            nominal = self._leer_una_vez(403)
+            if not 0 < nominal <= 500:
+                raise HTTPException(409, "La frecuencia nominal del motor en P0403 no es válida.")
+            minimo = Decimal(self._leer_una_vez(133)) / 10
+            maximo_banco = POR_CLAVE[134, "general"].limites[1]
+            maximo_serie = Decimal(32767 * nominal * 10 // ESCALA_REFERENCIA) / 10
+            maximo = min(Decimal(self._leer_una_vez(134)) / 10, maximo_banco, maximo_serie)
+            if minimo > maximo:
+                raise HTTPException(409, "Revisá los límites de referencia P0133 y P0134.")
+            if ajuste is not None:
+                if estado & (FALLA | SUBTENSION):
+                    raise HTTPException(409, "El variador informa una falla o subtensión.")
+                if not minimo <= ajuste.hz <= maximo:
+                    raise HTTPException(422, f"La referencia debe estar entre {minimo} y {maximo} Hz.")
+                crudo = round(ajuste.hz * ESCALA_REFERENCIA / nominal)
+                try:
+                    self.variador.escribir(REFERENCIA_SERIE, crudo)
+                    leido = self._leer_una_vez(REFERENCIA_SERIE)
+                except SinComunicacion as e:
+                    raise SinComunicacion("No se pudo confirmar la referencia. Consultá el valor antes de volver a aplicarla.") from e
+                if leido != crudo:
+                    raise HTTPException(409, "La referencia leída no coincide con la enviada.")
+            else:
+                leido = self._leer_una_vez(REFERENCIA_SERIE)
+            firmado = leido if leido < 32768 else leido - 65536
+            return {"hz": round(firmado * nominal / ESCALA_REFERENCIA, 1),
+                    "minimo": float(minimo), "maximo": float(maximo)}
+
     def muestra(self) -> dict:
         with self.operaciones:
             ahora = monotonic()
@@ -180,11 +224,29 @@ def rutas_telemetria(telemetria: Telemetria) -> APIRouter:
         except ErrorVariador as e:
             raise HTTPException(503, str(e)) from e
 
-    @router.post("/mando")
-    def mando(orden: Orden, request: Request):
+    def validar_origen(request: Request) -> None:
         origen = request.headers.get("origin")
         if origen is not None and urlparse(origen).netloc != request.headers.get("host"):
             raise HTTPException(403, "Origen no permitido.")
+
+    @router.get("/referencia")
+    def leer_referencia():
+        try:
+            return telemetria.referencia()
+        except ErrorVariador as e:
+            raise HTTPException(503, str(e)) from e
+
+    @router.put("/referencia")
+    def ajustar_referencia(ajuste: AjusteReferencia, request: Request):
+        validar_origen(request)
+        try:
+            return telemetria.referencia(ajuste)
+        except ErrorVariador as e:
+            raise HTTPException(503 if isinstance(e, SinComunicacion) else 409, str(e)) from e
+
+    @router.post("/mando")
+    def mando(orden: Orden, request: Request):
+        validar_origen(request)
         try:
             return telemetria.ordenar(orden)
         except ErrorVariador as e:

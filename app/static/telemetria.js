@@ -124,8 +124,60 @@ maneta.addEventListener("click", async () => {
   }
 });
 
+const potenciometro = document.getElementById("potenciometro");
+const referenciaHz = document.getElementById("referencia-hz");
+const valorReferencia = document.getElementById("valor-referencia");
+const aplicarReferencia = document.getElementById("aplicar-referencia");
+const estadoReferencia = document.getElementById("estado-referencia");
+let consultandoReferencia = false;
+
+function mostrarHz(hz) {
+  return hz.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + " Hz";
+}
+
+async function consultarReferencia(hz) {
+  if (consultandoReferencia) return;
+  const aplicar = hz !== undefined;
+  consultandoReferencia = referenciaHz.disabled = aplicarReferencia.disabled = true;
+  estadoReferencia.textContent = aplicar ? "Verificando referencia…" : "Leyendo referencia…";
+  let disponible = false;
+  try {
+    const respuesta = await fetch("api/telemetria/referencia", aplicar ? {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ hz }),
+    } : { cache: "no-store" });
+    const datos = await respuesta.json();
+    if (!respuesta.ok) throw new Error(typeof datos.detail === "string" ? datos.detail : "No se pudo ajustar la referencia.");
+    referenciaHz.min = datos.minimo;
+    referenciaHz.max = datos.maximo;
+    referenciaHz.value = datos.hz;
+    valorReferencia.textContent = mostrarHz(referenciaHz.valueAsNumber);
+    estadoReferencia.textContent = aplicar
+      ? `Referencia confirmada en P0683: ${mostrarHz(datos.hz)}.`
+      : `Referencia en P0683: ${mostrarHz(datos.hz)}. Rango: ${mostrarHz(datos.minimo)}–${mostrarHz(datos.maximo)}.`;
+    disponible = true;
+  } catch (e) {
+    estadoReferencia.textContent = e.message;
+    disponible = aplicar;
+    if (!disponible) valorReferencia.textContent = "—";
+  } finally {
+    consultandoReferencia = false;
+    referenciaHz.disabled = aplicarReferencia.disabled = !disponible;
+  }
+}
+
+referenciaHz.addEventListener("input", () => {
+  valorReferencia.textContent = mostrarHz(referenciaHz.valueAsNumber);
+});
+potenciometro.addEventListener("submit", evento => {
+  evento.preventDefault();
+  if (!referenciaHz.disabled) consultarReferencia(referenciaHz.valueAsNumber);
+});
+
 document.addEventListener("pestana-banco", () => {
   if (panelVivo.hidden && !registrandoGraficas()) detenerSondeoVivo();
   else leerVivo();
+  if (!panelVivo.hidden) consultarReferencia();
 });
 window.addEventListener("pagehide", detenerSondeoVivo);

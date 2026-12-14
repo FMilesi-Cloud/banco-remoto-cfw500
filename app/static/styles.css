@@ -166,3 +166,10 @@ html.camara-ampliada { overflow: hidden; }
   .camara-cabecera { padding: 6px 8px; flex-wrap: wrap; gap: 4px; }
   .camara-estado { font-size: .8rem; padding: 6px; }
 }
+
+.potenciometro { width: 100%; gap: 6px; margin: 0 0 16px; }
+.potenciometro label { font-weight: 650; }
+.ajuste-referencia { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; width: 100%; }
+.ajuste-referencia input { flex: 1 1 140px; min-width: 0; accent-color: var(--utn); }
+.ajuste-referencia output { min-width: 5.5ch; font-variant-numeric: tabular-nums; }
+.potenciometro p { margin: 0; font-size: .85rem; }

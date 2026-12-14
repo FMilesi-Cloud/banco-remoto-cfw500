@@ -4,6 +4,10 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.17] - 2026-12-11
+
+- Telemetría incluye un potenciómetro virtual para elegir la referencia en Hz, aplicarla por Serie/USB y confirmarla leyendo P0683. Usa los límites del banco y del variador.
+
 ## [v1.1.16] - 2026-12-11
 
 - La telemetría apunta a una consulta cada 125 ms, hasta 8 muestras por segundo si el enlace con el variador responde a tiempo.
