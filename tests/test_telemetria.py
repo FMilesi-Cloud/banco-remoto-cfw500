@@ -148,3 +148,30 @@ def test_potenciometro_cambia_referencia_en_marcha_simulada():
         assert lecturas["P0001"] == 35.2
         assert cliente.put(ruta, json={"hz": 2.9}).status_code == 422
         assert cliente.get(ruta).json()["hz"] == 35.2
+
+
+def test_muestreo_usa_bloques_compatibles_y_no_consulta_temperatura_en_cada_muestra():
+    servicio, puerto = preparar_modbus()
+    del puerto.regs[8]
+    servicio.muestra()
+    puerto.tramas.clear()
+
+    datos = {dato["codigo"]: dato["valor"] for dato in servicio.muestra()["lecturas"]}
+    assert datos["P0007"] == 0
+    assert datos["P0011"] == 0
+    assert datos["P0030"] == 45
+    assert [(int.from_bytes(t[2:4], "big"), int.from_bytes(t[4:6], "big")) for t in puerto.tramas] == [
+        (1, 5), (7, 1), (9, 3),
+    ]
+
+
+def test_timeout_de_bloque_no_encadena_consultas_individuales():
+    servicio, puerto = preparar_modbus()
+    servicio.muestra()
+    puerto.tramas.clear()
+    puerto.mudo = True
+
+    muestra = servicio.muestra()
+    assert muestra["error"]
+    assert len(puerto.tramas) == 1
+    assert all(dato["valor"] is None for dato in muestra["lecturas"])

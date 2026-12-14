@@ -1,6 +1,6 @@
 "use strict";
 
-const INTERVALO_TELEMETRIA_MS = 125;
+const INTERVALO_TELEMETRIA_MS = 100;
 const panelVivo = document.getElementById("telemetria");
 const maneta = document.getElementById("mando-marcha");
 const estadoMando = document.getElementById("mando-estado");
@@ -44,6 +44,23 @@ function actualizarManeta() {
   else estadoMando.textContent = estadoVivo.habilitada ? "Sin orden de marcha" : "Mando físico deshabilitado";
 }
 
+const indicadorCadencia = document.getElementById("cadencia-telemetria");
+const canalesGraficados = ["P0001", "P0002", "P0003", "P0005", "P0007", "P0009", "P0011"];
+const historialCadencia = [];
+
+function registrarCadencia(lecturas, tiempo) {
+  const completa = canalesGraficados.every(codigo => Number.isFinite(lecturas.get(codigo)?.valor));
+  historialCadencia.push({ tiempo, completa });
+  while (historialCadencia.length > 2 && historialCadencia[1].tiempo <= tiempo - 2000) {
+    historialCadencia.shift();
+  }
+  const duracion = tiempo - historialCadencia[0].tiempo;
+  if (duracion < 1000) return;
+  const cantidad = historialCadencia.slice(1).filter(muestra => muestra.completa).length;
+  const hz = cantidad * 1000 / duracion;
+  indicadorCadencia.textContent = `Muestreo efectivo: ${hz.toLocaleString("es-AR", { maximumFractionDigits: 1 })} Hz · objetivo: 10 Hz`;
+}
+
 async function leerVivo() {
   if ((panelVivo.hidden && !registrandoGraficas()) || consultaViva || ocupadoVivo) return;
   const inicioConsulta = performance.now();
@@ -64,13 +81,18 @@ async function leerVivo() {
       elemento.textContent = dato?.valor == null
         ? "—" : [dato.valor.toLocaleString("es-AR", { maximumFractionDigits: 3 }), dato.unidad].filter(Boolean).join(" ");
     }
-    guardarMuestraGraficas(lecturas);
+    const tiempo = performance.now();
+    guardarMuestraGraficas(lecturas, tiempo);
+    registrarCadencia(lecturas, tiempo);
     avisoVivo(errorMando || datos.error_mando || datos.error || "");
     actualizarManeta();
   } catch (e) {
     if (consulta.signal.aborted) return;
     if (estadoVivo) estadoVivo = { ...estadoVivo, girando: null, lecturas: [] };
-    guardarMuestraGraficas(new Map());
+    const tiempo = performance.now();
+    const vacias = new Map();
+    guardarMuestraGraficas(vacias, tiempo);
+    registrarCadencia(vacias, tiempo);
     for (const dato of Object.values(valoresVivos)) dato.textContent = "—";
     avisoVivo(e.message);
     actualizarManeta();
@@ -78,7 +100,7 @@ async function leerVivo() {
     if (consultaViva === consulta) {
       consultaViva = null;
       const espera = Math.max(0, INTERVALO_TELEMETRIA_MS - (performance.now() - inicioConsulta));
-      temporizadorVivo = setTimeout(leerVivo, espera);
+      temporizadorVivo = setTimeout(leerVivo, Math.ceil(espera));
     }
   }
 }
@@ -176,7 +198,11 @@ potenciometro.addEventListener("submit", evento => {
 });
 
 document.addEventListener("pestana-banco", () => {
-  if (panelVivo.hidden && !registrandoGraficas()) detenerSondeoVivo();
+  if (panelVivo.hidden && !registrandoGraficas()) {
+    detenerSondeoVivo();
+    historialCadencia.length = 0;
+    indicadorCadencia.textContent = "Midiendo la frecuencia de muestreo…";
+  }
   else leerVivo();
   if (!panelVivo.hidden) consultarReferencia();
 });

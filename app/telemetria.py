@@ -41,7 +41,9 @@ class Telemetria:
         self.error_mando = None
         self.parada = None
         self.pendiente = False
-        self.bloque = True
+        self.bloques = [(1, 11)]
+        self.temperatura = None
+        self.renovar_temperatura = 0.0
         self.formato = None
         self.renovar_formato = 0.0
 
@@ -162,25 +164,17 @@ class Telemetria:
                     self.formato = (unidades.get(str(unidad), ""), dec) if 0 <= dec <= 3 else None
             crudos = {}
             error = None
-            if self.bloque and self.fuente == "modbus":
-                try:
-                    crudos.update(enumerate(self.variador.leer_bloque(1, 11, intentos=1), 1))
-                except RangoNoDisponible:
-                    self.bloque = False
-                except SinComunicacion as e:
-                    error = str(e)
-            if not crudos:
-                for p in (r for r in REGISTROS if r != 30):
-                    try:
-                        crudos[p] = self._leer_una_vez(p)
-                    except ErrorVariador as e:
-                        error = str(e)
-                        if isinstance(e, SinComunicacion):
-                            break
             try:
-                crudos[30] = self._leer_una_vez(30)
+                self._leer_variables(crudos)
+                if ahora >= self.renovar_temperatura:
+                    self.renovar_temperatura = ahora + 1
+                    self.temperatura = None
+                    self.temperatura = self._leer_una_vez(30)
             except ErrorVariador as e:
                 error = str(e)
+            if crudos and self.temperatura is not None:
+                crudos[30] = self.temperatura
+
             lecturas = []
             for p in REGISTROS:
                 par = POR_CLAVE[p, "general"]
@@ -192,6 +186,28 @@ class Telemetria:
                         valor = crudos[p] / 10 ** dec
                 lecturas.append({"codigo": par.codigo, "valor": valor, "unidad": unidad})
             return self._respuesta(lecturas, error)
+
+    def _leer_variables(self, crudos: dict) -> None:
+        if self.fuente == "simulador":
+            crudos.update((p, self._leer_una_vez(p)) for p in REGISTROS if p != 30)
+            return
+
+        i = 0
+        while i < len(self.bloques):
+            inicio, cantidad = self.bloques[i]
+            try:
+                valores = self.variador.leer_bloque(inicio, cantidad, intentos=1)
+            except RangoNoDisponible:
+                if (inicio, cantidad) == (1, 11):
+                    # Saltea los huecos que algunas configuraciones rechazan.
+                    self.bloques[:] = [(1, 5), (7, 1), (9, 3)]
+                elif cantidad > 1:
+                    self.bloques[i:i + 1] = [(p, 1) for p in range(inicio, inicio + cantidad)]
+                else:
+                    i += 1
+                continue
+            crudos.update(enumerate(valores, inicio))
+            i += 1
 
     def _respuesta(self, lecturas: list, error: str | None) -> dict:
         aviso = self.error_mando
