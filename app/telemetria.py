@@ -6,7 +6,7 @@ from time import monotonic
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .parametros import POR_CLAVE
 from .variador import ErrorVariador, RangoNoDisponible, SinComunicacion
@@ -25,6 +25,11 @@ FALLA = 1 << 15
 
 class Orden(BaseModel):
     marcha: bool
+
+
+class EntradaDigital(BaseModel):
+    entrada: int = Field(ge=2, le=4)
+    valor: bool
 
 
 class Telemetria:
@@ -67,6 +72,21 @@ class Telemetria:
                 self.estado = None
                 self.error_mando = str(e)
 
+    def estado_multispeed(self) -> dict:
+        if self.fuente == "simulador":
+            return self.variador.multispeed()
+        return {"activo": False, "habilitado": False, "bits": 0,
+                "parametro": None, "referencia_hz": None,
+                "errores": ["DI2–DI4 físicas sin interfaz de actuación verificada. Disponible en simulador."]}
+
+    def seleccionar_di(self, orden: EntradaDigital) -> dict:
+        with self.operaciones:
+            if self.fuente != "simulador":
+                raise HTTPException(403, "Las DI virtuales no accionan entradas físicas del CFW500.")
+            if self.pendiente:
+                raise HTTPException(409, "Parada pendiente.")
+            return self.variador.seleccionar_di(orden.entrada, orden.valor)
+
     def ordenar(self, orden: Orden) -> dict:
         with self.operaciones:
             if not orden.marcha:
@@ -82,7 +102,14 @@ class Telemetria:
             estado = self.variador.leer(ESTADO_LOGICO)
             if self.variador.leer(6) != 0 or estado & (GIRANDO | COMANDO_GIRA):
                 raise HTTPException(409, "El variador debe estar listo, parado y sin una orden de marcha activa.")
+            if self.fuente == "simulador":
+                ms = self.estado_multispeed()
+                if ms["activo"] and not ms["habilitado"]:
+                    raise HTTPException(409, "Multispeed incompleto: " + "; ".join(ms["errores"]))
             if self.fuente == "modbus":
+                fuente_ref = 222 if estado & REMOTO else 221
+                if self.variador.leer(fuente_ref) == 8:
+                    raise HTTPException(409, "Multispeed nativo requiere entradas físicas controladas. Práctica disponible en simulador.")
                 seleccion = 227 if estado & REMOTO else 224
                 if self.variador.leer(seleccion) != 2:
                     raise HTTPException(409, f"P{seleccion:04d} debe seleccionar marcha/parada por Serie/USB.")
@@ -162,7 +189,7 @@ class Telemetria:
                 aviso = "El variador dejó de recibir la orden de marcha. Pasá la maneta a Parada antes de volver a arrancar."
         return {"lecturas": lecturas, "error": error, "error_mando": aviso, "habilitada": self.habilitada,
                 "marcha": self.con_mando and not self.pendiente, "pendiente": self.pendiente,
-                "girando": girando, "fuente": self.fuente}
+                "girando": girando, "fuente": self.fuente, "multispeed": self.estado_multispeed()}
 
     def _leer_una_vez(self, p: int) -> int:
         if self.fuente == "modbus":
@@ -179,6 +206,16 @@ def rutas_telemetria(telemetria: Telemetria) -> APIRouter:
             return telemetria.muestra()
         except ErrorVariador as e:
             raise HTTPException(503, str(e)) from e
+
+    @router.post("/di")
+    def di(orden: EntradaDigital, request: Request):
+        origen = request.headers.get("origin")
+        if origen is not None and urlparse(origen).netloc != request.headers.get("host"):
+            raise HTTPException(403, "Origen no permitido.")
+        try:
+            return telemetria.seleccionar_di(orden)
+        except ErrorVariador as e:
+            raise HTTPException(409, str(e)) from e
 
     @router.post("/mando")
     def mando(orden: Orden, request: Request):
