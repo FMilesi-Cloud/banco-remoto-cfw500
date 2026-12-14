@@ -23,6 +23,7 @@ MANDOS_AJENOS = (1 << 3) | (1 << 6) | (1 << 7)
 GIRANDO = 1 << 8
 REMOTO = 1 << 12
 COMANDO_GIRA = 1 << 1
+CONFIGURACION = 1 << 6
 SUBTENSION = 1 << 13
 FALLA = 1 << 15
 
@@ -41,9 +42,11 @@ class EntradaDigital(BaseModel):
 
 
 class Telemetria:
-    def __init__(self, variador, operaciones: Lock, fuente: str, habilitada: bool) -> None:
+    def __init__(self, variador, operaciones: Lock, fuente: str, habilitada: bool,
+                 funciones_di: tuple[int, int, int] = (13, 8, 13)) -> None:
         self.variador, self.operaciones, self.fuente = variador, operaciones, fuente
         self.habilitada = habilitada or fuente == "simulador"
+        self.funciones_di = funciones_di
         self.estado = None
         self.error_mando = None
         self.parada = None
@@ -99,7 +102,7 @@ class Telemetria:
         remoto = bool(estado & REMOTO)
         fuente = self._leer_una_vez(222 if remoto else 221)
         giro = self._leer_una_vez(226 if remoto else 223)
-        funciones = self.variador.leer_bloque(264, 3, intentos=1)
+        funciones = self.funciones_di
         palabra = self._leer_una_vez(PALABRA_CONTROL)
         anteriores = {e["entrada"]: e for e in self.di_serie["entradas"]} if self.di_serie else {}
         entradas = []
@@ -198,8 +201,23 @@ class Telemetria:
                 return {"marcha": True}
 
             estado = self.variador.leer(ESTADO_LOGICO)
-            if self.variador.leer(6) != 0 or estado & (GIRANDO | COMANDO_GIRA):
-                raise HTTPException(409, "El variador debe estar listo, parado y sin una orden de marcha activa.")
+            estado_hmi = self.variador.leer(6)
+            if estado_hmi == 5 or estado & CONFIGURACION:
+                codigo = None
+                with suppress(ErrorVariador):
+                    codigo = self._leer_una_vez(47)
+                if codigo == 17:
+                    mensaje = ("Configuración incompatible (P0047 = 17). Retirá la función Multispeed (13) "
+                               "de las entradas físicas que la tengan asignada y conservá Serie/USB como referencia.")
+                elif codigo is None:
+                    mensaje = "El variador indica CONF. Consultá P0047 para identificar la incompatibilidad."
+                else:
+                    mensaje = f"El variador indica CONF (P0047 = {codigo}). Revisá la parametrización."
+                raise HTTPException(409, mensaje)
+            if estado_hmi != 0 or estado & (GIRANDO | COMANDO_GIRA):
+                nombre = POR_CLAVE[6, "general"].opciones.get(str(estado_hmi), "estado desconocido")
+                raise HTTPException(409, f"Arranque bloqueado. P0006 = {estado_hmi} ({nombre}), "
+                                        f"P0680 = 0x{estado:04X}.")
             if self.fuente == "simulador":
                 ms = self.estado_multispeed()
                 if ms["activo"] and not ms["habilitado"]:

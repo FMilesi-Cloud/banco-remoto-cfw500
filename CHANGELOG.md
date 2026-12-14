@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.21] - 2026-12-14
+
+- Las manetas virtuales por Modbus tienen asignaciones propias. DI2 y DI4 seleccionan Multispeed y DI3 selecciona sentido por defecto. Si se asignó Multispeed (13) a los bornes siguiendo la guía anterior, restaurá esas entradas físicas para evitar CONF.
+- Si el variador bloquea el arranque, Telemetría muestra el estado de P0006 y P0680 o el código de incompatibilidad P0047.
+
 ## [v1.1.20] - 2026-12-14
 
 - DI2–DI4 pueden manejar Multispeed por software y seleccionar el sentido por Serie/USB, con confirmación de los registros del variador.

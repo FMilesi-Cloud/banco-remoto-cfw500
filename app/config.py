@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Habilitar en la mini PC después de comprobar el mando serie y el watchdog del banco físico.
     mando_habilitado: bool = False
 
+    # Funciones de DI2, DI3 y DI4 virtuales en modo Modbus.
+    funciones_di_virtuales: tuple[Literal[0, 8, 13], Literal[0, 8, 13], Literal[0, 8, 13]] = (13, 8, 13)
+
     carpeta_documentos: Path = Path("materiales")
 
     @field_validator("camara_motor_usb", "camara_tablero_usb", mode="before")
