@@ -135,7 +135,23 @@ def test_potenciometro_ai1_y_serie_con_el_mismo_arduino():
 def test_dac_sin_confirmacion_de_ai1_desactiva_el_mando():
     servicio, _, mega = preparar_dac()
     mega.seguir_dac = False
-    with pytest.raises(SinComunicacion, match="AI1 no confirmó"):
+    with pytest.raises(SinComunicacion, match=r"P0018 midió 0.0 %.*50.0 %"):
         servicio.referencia(AjusteReferencia(hz=Decimal(25)))
     assert mega.ordenes[-1] == ["OFF"]
     assert mega.cerrado
+
+
+def test_ai1_acepta_referencia_si_p0018_se_estabiliza_con_retraso():
+    servicio, puerto, mega = preparar_dac()
+    lecturas = iter([0, 120, 400, 470, 500])
+    leer = servicio._leer_una_vez
+
+    def leer_con_retraso(registro):
+        if registro == 18:
+            return next(lecturas)
+        return leer(registro)
+
+    servicio._leer_una_vez = leer_con_retraso
+    assert servicio.referencia(AjusteReferencia(hz=Decimal(25)))["hz"] == 25
+    assert mega.ordenes[-1] == ["DAC", "2048"]
+    assert puerto.regs[12] == 0
