@@ -4,6 +4,11 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.23] - 2026-12-22
+
+- El potenciómetro de Telemetría usa Serie/USB o AI1 según la fuente activa del variador. Con AI1, el Mega controla un MCP4725 y la app verifica la entrada en P0018.
+- El potenciómetro por Serie/USB está disponible con el Mega conectado para accionar los relés.
+
 ## [v1.1.22] - 2026-12-14
 
 - Telemetría puede accionar DI1–DI4 mediante un Arduino Mega 2560 y una placa de relés. Se configura el COM USB con BANCO_PUERTO_ARDUINO y se verifica cada orden en P0012 por Modbus.

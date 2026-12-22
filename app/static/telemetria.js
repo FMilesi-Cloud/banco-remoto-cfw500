@@ -209,8 +209,8 @@ async function consultarReferencia(hz) {
     referenciaHz.value = datos.hz;
     valorReferencia.textContent = mostrarHz(referenciaHz.valueAsNumber);
     estadoReferencia.textContent = aplicar
-      ? `Referencia confirmada en P0683: ${mostrarHz(datos.hz)}.`
-      : `Referencia en P0683: ${mostrarHz(datos.hz)}. Rango: ${mostrarHz(datos.minimo)}–${mostrarHz(datos.maximo)}.`;
+      ? `Referencia confirmada en ${datos.fuente}: ${mostrarHz(datos.hz)}.`
+      : `Referencia en ${datos.fuente}: ${mostrarHz(datos.hz)}. Rango: ${mostrarHz(datos.minimo)}–${mostrarHz(datos.maximo)}.`;
     disponible = true;
   } catch (e) {
     estadoReferencia.textContent = e.message;

@@ -37,7 +37,8 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
     operaciones = Lock()
     puerto_arduino = s.puerto_arduino.strip()
     reles = ArduinoReles(puerto_arduino) if puerto_arduino and s.fuente == "modbus" else None
-    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado, s.funciones_di_virtuales, reles)
+    telemetria = Telemetria(variador, operaciones, s.fuente, s.mando_habilitado, s.funciones_di_virtuales,
+                             reles, s.dac_fondo_escala_mv)
     indices = {"motor": s.camara_motor_usb, "tablero": s.camara_tablero_usb}
     capturas: dict[int, CamaraUSB] = {}
 

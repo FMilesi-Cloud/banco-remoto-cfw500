@@ -30,17 +30,28 @@ class ArduinoReles:
             self.cerrar()
             raise SinComunicacion(f"No se pudo inicializar el Arduino en {self.puerto}: {e}") from e
 
+    def _intercambiar(self, orden: str) -> bytes:
+        if self.enlace is None:
+            raise SinComunicacion("El Arduino está desconectado.")
+        self.enlace.write((orden + "\n").encode("ascii"))
+        return self.enlace.readline(64).strip()
+
     def enviar(self, orden: str, esperado: int) -> None:
         try:
-            if self.enlace is None:
-                raise SinComunicacion("El Arduino está desconectado.")
-            self.enlace.write((orden + "\n").encode("ascii"))
-            if self.enlace.readline(64).strip() != f"STATE {esperado}".encode("ascii"):
+            if self._intercambiar(orden) != f"STATE {esperado}".encode("ascii"):
                 raise SinComunicacion("El Arduino no confirmó el estado esperado de los relés.")
             self.mascara = esperado
         except (OSError, ErrorVariador) as e:
             self.cerrar()
             raise SinComunicacion(str(e)) from e
+
+    def ajustar_dac(self, codigo: int) -> None:
+        try:
+            respuesta = self._intercambiar(f"DAC {codigo}")
+        except OSError as e:
+            raise SinComunicacion(f"Se perdió el enlace con el Arduino: {e}") from e
+        if respuesta != f"DAC {codigo}".encode("ascii"):
+            raise SinComunicacion("El Mega no confirmó el MCP4725. Revisá el bus I²C y el firmware.")
 
     def cambiar(self, entrada: int, valor: bool) -> None:
         bit = 1 << (entrada - 1)
