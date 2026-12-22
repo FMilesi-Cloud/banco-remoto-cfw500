@@ -3,7 +3,7 @@
 from contextlib import suppress
 from decimal import Decimal
 from threading import Lock
-from time import monotonic
+from time import monotonic, sleep
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request
@@ -328,12 +328,19 @@ class Telemetria:
             try:
                 codigo = round(hz * 4096 / escala)
                 self.arduino.reles.ajustar_dac(codigo)
-                for _ in range(3):
+                esperado = float(escala * codigo / 4096 * 100 / fondo)
+                limite = monotonic() + 0.6
+                while True:
                     porcentaje = POR_CLAVE[18, "general"].a_valor(self._leer_una_vez(18))
-                    if abs(porcentaje - float(hz * 100 / fondo)) <= 2:
+                    if abs(porcentaje - esperado) <= 2:
                         break
-                else:
-                    raise SinComunicacion("AI1 no confirmó la referencia. Revisá P0018, el cableado y la calibración.")
+                    restante = limite - monotonic()
+                    if restante <= 0:
+                        raise SinComunicacion(
+                            f"AI1 no confirmó la referencia. P0018 midió {porcentaje:.1f} % "
+                            f"y se esperaba {esperado:.1f} %."
+                        )
+                    sleep(min(0.05, restante))
             except ErrorVariador:
                 self.arduino.desactivar()
                 self.pendiente = self.arduino.pendiente

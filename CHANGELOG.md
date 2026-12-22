@@ -4,6 +4,10 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.24] - 2026-12-22
+
+- La aplicación espera hasta 600 ms para comprobar que AI1 se estabilice. Si P0018 sigue fuera de tolerancia, el aviso muestra el porcentaje medido y el esperado.
+
 ## [v1.1.23] - 2026-12-22
 
 - El potenciómetro de Telemetría usa Serie/USB o AI1 según la fuente activa del variador. Con AI1, el Mega controla un MCP4725 y la app verifica la entrada en P0018.
