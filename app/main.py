@@ -145,6 +145,8 @@ def crear_app(settings: Settings | None = None) -> FastAPI:
             raise HTTPException(422, str(e)) from e
 
         with operaciones:
+            if telemetria.verificacion_ai1 is not None:
+                raise HTTPException(409, "Esperá a que termine la verificación de AI1.")
             if telemetria.con_mando:
                 raise HTTPException(409, "Detené el mando de Telemetría antes de modificar parámetros.")
             try:

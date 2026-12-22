@@ -1,4 +1,7 @@
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
+from threading import Event
+from time import monotonic
 
 import pytest
 from fastapi import HTTPException
@@ -155,3 +158,42 @@ def test_ai1_acepta_referencia_si_p0018_se_estabiliza_con_retraso():
     assert servicio.referencia(AjusteReferencia(hz=Decimal(25)))["hz"] == 25
     assert mega.ordenes[-1] == ["DAC", "2048"]
     assert puerto.regs[12] == 0
+
+def test_ai1_espera_mas_de_600_ms_para_un_salto_de_referencia():
+    servicio, puerto, mega = preparar_dac()
+    inicio = monotonic()
+    leer = servicio._leer_una_vez
+
+    def leer_con_retraso(registro):
+        if registro == 18 and monotonic() - inicio < 0.75:
+            return 350
+        return leer(registro)
+
+    servicio._leer_una_vez = leer_con_retraso
+    assert servicio.referencia(AjusteReferencia(hz=Decimal(25)))["hz"] == 25
+    assert ["OFF"] not in mega.ordenes[1:]
+
+
+def test_parada_interrumpe_verificacion_ai1_sin_esperar_los_dos_segundos():
+    servicio, puerto, mega = preparar_dac()
+    servicio.ordenar(Orden(marcha=True))
+    mega.seguir_dac = False
+    leyendo = Event()
+    leer = servicio._leer_una_vez
+
+    def leer_con_aviso(registro):
+        if registro == 18:
+            leyendo.set()
+        return leer(registro)
+
+    servicio._leer_una_vez = leer_con_aviso
+    with ThreadPoolExecutor() as ejecutor:
+        ajuste = ejecutor.submit(servicio.referencia, AjusteReferencia(hz=Decimal(25)))
+        assert leyendo.wait(1)
+        servicio.vigilar()
+        assert mega.ordenes[-1] == ["PING"]
+        assert servicio.ordenar(Orden(marcha=False)) == {"marcha": False}
+        assert puerto.regs[12] == 0
+        with pytest.raises(HTTPException, match="interrumpida"):
+            ajuste.result(timeout=1)
+        assert ["OFF"] not in mega.ordenes[1:]

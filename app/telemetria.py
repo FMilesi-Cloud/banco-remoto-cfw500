@@ -2,8 +2,8 @@
 
 from contextlib import suppress
 from decimal import Decimal
-from threading import Lock
-from time import monotonic, sleep
+from threading import Event, Lock
+from time import monotonic
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request
@@ -49,6 +49,7 @@ class Telemetria:
         self.variador, self.operaciones, self.fuente = variador, operaciones, fuente
         self.habilitada = habilitada or fuente == "simulador"
         self.funciones_di = funciones_di
+        self.verificacion_ai1: Event | None = None
         self.dac_fondo_escala_mv = dac_fondo_escala_mv
         self.arduino = MandoArduino(reles, self._leer_una_vez) if reles else None
         self.estado = None
@@ -71,6 +72,8 @@ class Telemetria:
         return self.parada is not None
 
     def _parar(self) -> None:
+        if self.verificacion_ai1 is not None:
+            self.verificacion_ai1.set()
         if self.arduino:
             self._mover_rele(1, False)
             return
@@ -88,6 +91,8 @@ class Telemetria:
             if self.arduino:
                 try:
                     if cerrar:
+                        if self.verificacion_ai1 is not None:
+                            self.verificacion_ai1.set()
                         self.arduino.desactivar()
                     elif self.habilitada:
                         if self.arduino.marcha:
@@ -175,6 +180,8 @@ class Telemetria:
 
     def seleccionar_di(self, orden: EntradaDigital) -> dict:
         with self.operaciones:
+            if self.verificacion_ai1 is not None:
+                raise HTTPException(409, "Esperá a que termine la verificación de AI1.")
             if not self.habilitada:
                 raise HTTPException(403, "Mando serie deshabilitado en la mini PC.")
             if self.pendiente:
@@ -236,6 +243,8 @@ class Telemetria:
             if not orden.marcha:
                 self._parar()
                 return {"marcha": False}
+            if self.verificacion_ai1 is not None:
+                raise HTTPException(409, "Esperá a que termine la verificación de AI1.")
             if not self.habilitada:
                 raise HTTPException(403, "El mando del banco físico está deshabilitado en la mini PC.")
             if self.arduino:
@@ -294,6 +303,8 @@ class Telemetria:
 
     def referencia(self, ajuste: AjusteReferencia | None = None) -> dict:
         with self.operaciones:
+            if ajuste is not None and self.verificacion_ai1 is not None:
+                raise HTTPException(409, "Ya se está verificando una referencia de AI1.")
             hz = ajuste.hz if ajuste is not None else None
             if self.arduino and self.dac_fondo_escala_mv is not None:
                 estado = self._leer_una_vez(ESTADO_LOGICO)
@@ -325,31 +336,45 @@ class Telemetria:
                 raise HTTPException(422, f"Revisá el estado del variador y usá una referencia entre {minimo} y {maximo} Hz.")
             if self.arduino.reles.enlace is None:
                 raise HTTPException(409, "Volvé a abrir Telemetría para conectar el Mega.")
-            try:
-                codigo = round(hz * 4096 / escala)
-                self.arduino.reles.ajustar_dac(codigo)
-                esperado = float(escala * codigo / 4096 * 100 / fondo)
-                limite = monotonic() + 0.6
-                while True:
-                    porcentaje = POR_CLAVE[18, "general"].a_valor(self._leer_una_vez(18))
-                    if abs(porcentaje - esperado) <= 2:
-                        break
-                    restante = limite - monotonic()
-                    if restante <= 0:
-                        raise SinComunicacion(
-                            f"AI1 no confirmó la referencia. P0018 midió {porcentaje:.1f} % "
-                            f"y se esperaba {esperado:.1f} %."
-                        )
-                    sleep(min(0.05, restante))
-            except ErrorVariador:
-                self.arduino.desactivar()
-                self.pendiente = self.arduino.pendiente
-                raise
+            codigo = round(hz * 4096 / escala)
+            esperado = float(escala * codigo / 4096 * 100 / fondo)
+            porcentaje = self._ajustar_y_verificar_ai1(codigo, esperado)
         else:
             porcentaje = POR_CLAVE[18, "general"].a_valor(self._leer_una_vez(18))
         referencia = max(minimo, min(fondo, Decimal(str(porcentaje)) * fondo / 100))
         return {"hz": float(round(referencia, 1)), "minimo": float(minimo), "maximo": float(maximo),
                 "fuente": "AI1", "porcentaje": porcentaje}
+
+    def _ajustar_y_verificar_ai1(self, codigo: int, esperado: float) -> float:
+        cancelacion = Event()
+        self.verificacion_ai1 = cancelacion
+        try:
+            self.arduino.reles.ajustar_dac(codigo)
+            limite = monotonic() + 2
+            while True:
+                porcentaje = POR_CLAVE[18, "general"].a_valor(self._leer_una_vez(18))
+                if abs(porcentaje - esperado) <= 2:
+                    return porcentaje
+                restante = limite - monotonic()
+                if restante <= 0:
+                    raise SinComunicacion(
+                        f"AI1 no confirmó la referencia. P0018 midió {porcentaje:.1f} % "
+                        f"y se esperaba {esperado:.1f} %."
+                    )
+                # El llamador posee operaciones. Dejar pasar Parada y la vigilancia del Mega entre lecturas.
+                self.operaciones.release()
+                try:
+                    cancelacion.wait(min(0.05, restante))
+                finally:
+                    self.operaciones.acquire()
+                if cancelacion.is_set() or self.arduino.reles.enlace is None or self.pendiente:
+                    raise HTTPException(409, "Verificación de AI1 interrumpida por una parada o pérdida de enlace.")
+        except ErrorVariador:
+            self.arduino.desactivar()
+            self.pendiente = self.arduino.pendiente
+            raise
+        finally:
+            self.verificacion_ai1 = None
 
     def _referencia(self, hz: Decimal | None) -> dict:
         if not self.habilitada:

@@ -4,6 +4,10 @@ Lo que cambia en cada versión que instala `ACTUALIZAR.cmd`. Cómo se agrega: [`
 
 ## [Sin publicar]
 
+## [v1.1.25] - 2026-12-22
+
+- El potenciómetro espera hasta dos segundos para confirmar la respuesta de AI1 ante saltos de referencia. Durante la espera siguen disponibles Parada y la vigilancia del Mega.
+
 ## [v1.1.24] - 2026-12-22
 
 - La aplicación espera hasta 600 ms para comprobar que AI1 se estabilice. Si P0018 sigue fuera de tolerancia, el aviso muestra el porcentaje medido y el esperado.
