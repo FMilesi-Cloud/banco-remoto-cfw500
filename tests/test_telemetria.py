@@ -120,7 +120,7 @@ def test_potenciometro_convierte_limita_y_confirma_por_modbus():
         servicio.referencia(AjusteReferencia(hz=Decimal("51")))
     assert all(trama[1] == 3 for trama in puerto.tramas)
     assert servicio.referencia(AjusteReferencia(hz=Decimal("30"))) == {
-        "hz": 30.0, "minimo": 3.0, "maximo": 50.0,
+        "hz": 30.0, "minimo": 3.0, "maximo": 50.0, "fuente": "P0683",
     }
     assert puerto.regs[683] == 4096
     assert int.from_bytes(puerto.tramas[-1][2:4], "big") == 683

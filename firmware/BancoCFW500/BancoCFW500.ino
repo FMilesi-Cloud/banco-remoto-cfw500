@@ -1,5 +1,6 @@
 // Arduino Mega 2560. Cargar con el variador desconectado durante las pruebas.
 #include <Arduino.h>
+#include <Wire.h>
 #include <string.h>
 #include <stdlib.h>
 
@@ -9,6 +10,9 @@ constexpr uint8_t ON = ACTIVO_EN_BAJO ? LOW : HIGH;
 constexpr uint8_t OFF = ACTIVO_EN_BAJO ? HIGH : LOW;
 constexpr unsigned long PLAZO_MS = 1500;
 
+constexpr uint8_t DIRECCION_DAC = 0x60;
+uint16_t codigoDac = 0;
+bool dacDetectado = false;
 uint8_t mascara = 0;
 unsigned long ultimo = 0;
 char linea[16];
@@ -25,6 +29,26 @@ void aplicar(uint8_t nueva) {
   mascara = nueva;
 }
 
+bool escribirDac(uint16_t codigo) {
+  Wire.beginTransmission(DIRECCION_DAC);
+  Wire.write(static_cast<uint8_t>(codigo >> 8));
+  Wire.write(static_cast<uint8_t>(codigo));
+  if (Wire.endTransmission() != 0) return false;
+  dacDetectado = true;
+  if (Wire.requestFrom(DIRECCION_DAC, static_cast<uint8_t>(3)) != 3) return false;
+  Wire.read();
+  const uint16_t alto = Wire.read();
+  const uint16_t bajo = Wire.read();
+  if (((alto << 4) | (bajo >> 4)) != codigo) return false;
+  codigoDac = codigo;
+  return true;
+}
+
+void desactivar() {
+  aplicar(0);
+  if (dacDetectado) escribirDac(0);
+}
+
 void responder() {
   Serial.print(F("STATE "));
   Serial.println(mascara);
@@ -37,9 +61,20 @@ void procesar() {
     ultimo = millis();
     responder();
   } else if (!strcmp(linea, "OFF")) {
-    aplicar(0);
+    desactivar();
     ultimo = millis();
     responder();
+  } else if (largo >= 5 && largo <= 8 && !strncmp(linea, "DAC ", 4)
+             && strspn(linea + 4, "0123456789") == static_cast<size_t>(largo - 4)) {
+    const int codigo = atoi(linea + 4);
+    if (codigo > 4095 || !escribirDac(static_cast<uint16_t>(codigo))) {
+      desactivar();
+      Serial.println(F("ERR DAC"));
+      return;
+    }
+    ultimo = millis();
+    Serial.print(F("DAC "));
+    Serial.println(codigoDac);
   } else if ((largo == 9 || largo == 10) && !strncmp(linea, "SET ", 4)
              && linea[4] >= '1' && linea[4] <= '4' && linea[5] == ' '
              && (linea[6] == '0' || linea[6] == '1') && linea[7] == ' '
@@ -63,12 +98,15 @@ void setup() {
     digitalWrite(pin, OFF);
     pinMode(pin, OUTPUT);
   }
+  Wire.begin();
+  Wire.setWireTimeout(25000, true);
+  escribirDac(0);
   Serial.begin(115200);
   Serial.println(F("READY BANCO-MEGA-1"));
 }
 
 void loop() {
-  if (mascara && millis() - ultimo >= PLAZO_MS) aplicar(0);
+  if ((mascara || codigoDac) && millis() - ultimo >= PLAZO_MS) desactivar();
   if (!Serial.available()) return;
   const char c = Serial.read();
   if (c == '\r') return;

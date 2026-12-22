@@ -45,10 +45,11 @@ class EntradaDigital(BaseModel):
 class Telemetria:
     def __init__(self, variador, operaciones: Lock, fuente: str, habilitada: bool,
                  funciones_di: tuple[int, int, int] = (13, 8, 13),
-                 reles: ArduinoReles | None = None) -> None:
+                 reles: ArduinoReles | None = None, dac_fondo_escala_mv: int | None = None) -> None:
         self.variador, self.operaciones, self.fuente = variador, operaciones, fuente
         self.habilitada = habilitada or fuente == "simulador"
         self.funciones_di = funciones_di
+        self.dac_fondo_escala_mv = dac_fondo_escala_mv
         self.arduino = MandoArduino(reles, self._leer_una_vez) if reles else None
         self.estado = None
         self.error_mando = None
@@ -293,12 +294,55 @@ class Telemetria:
 
     def referencia(self, ajuste: AjusteReferencia | None = None) -> dict:
         with self.operaciones:
-            if self.arduino:
-                raise HTTPException(409, "Modo Arduino. La referencia se selecciona con las entradas físicas.")
-            resultado = self._referencia(ajuste.hz if ajuste is not None else None)
+            hz = ajuste.hz if ajuste is not None else None
+            if self.arduino and self.dac_fondo_escala_mv is not None:
+                estado = self._leer_una_vez(ESTADO_LOGICO)
+                seleccion = 222 if estado & REMOTO else 221
+                if self._leer_una_vez(seleccion) == 1:
+                    return self._referencia_dac(hz, estado)
+            resultado = self._referencia(hz)
             if ajuste is not None:
                 self.ms_serie = None
             return resultado
+
+    def _referencia_dac(self, hz: Decimal | None, estado: int) -> dict:
+        if not self.habilitada or self.pendiente:
+            raise HTTPException(409, "El mando Arduino debe estar habilitado y sin parada pendiente.")
+        if self._leer_una_vez(231) != 0 or self._leer_una_vez(233) != 0 or self._leer_una_vez(234) != 0:
+            raise HTTPException(409, "Configurá AI1 para referencia, tensión directa y offset cero (P0231, P0233 y P0234 = 0).")
+        if self._leer_una_vez(235) != 0:
+            raise HTTPException(409, "Para verificar AI1 en esta práctica, configurá P0235 = 0.")
+        ganancia = Decimal(self._leer_una_vez(232)) / 1000
+        fondo = Decimal(self._leer_una_vez(134)) / 10
+        minimo = Decimal(self._leer_una_vez(133)) / 10
+        escala = fondo * ganancia * self.dac_fondo_escala_mv / 10000
+        maximo = min(fondo, POR_CLAVE[134, "general"].limites[1],
+                     (escala * 4095 / 4096 * 10 // 1) / 10)
+        if escala <= 0 or maximo <= 0 or minimo > maximo:
+            raise HTTPException(409, "Revisá la ganancia P0232, los límites P0133/P0134 y el fondo de escala del DAC.")
+        if hz is not None:
+            if estado & (FALLA | SUBTENSION | CONFIGURACION) or not minimo <= hz <= maximo:
+                raise HTTPException(422, f"Revisá el estado del variador y usá una referencia entre {minimo} y {maximo} Hz.")
+            if self.arduino.reles.enlace is None:
+                raise HTTPException(409, "Volvé a abrir Telemetría para conectar el Mega.")
+            try:
+                codigo = round(hz * 4096 / escala)
+                self.arduino.reles.ajustar_dac(codigo)
+                for _ in range(3):
+                    porcentaje = POR_CLAVE[18, "general"].a_valor(self._leer_una_vez(18))
+                    if abs(porcentaje - float(hz * 100 / fondo)) <= 2:
+                        break
+                else:
+                    raise SinComunicacion("AI1 no confirmó la referencia. Revisá P0018, el cableado y la calibración.")
+            except ErrorVariador:
+                self.arduino.desactivar()
+                self.pendiente = self.arduino.pendiente
+                raise
+        else:
+            porcentaje = POR_CLAVE[18, "general"].a_valor(self._leer_una_vez(18))
+        referencia = max(minimo, min(fondo, Decimal(str(porcentaje)) * fondo / 100))
+        return {"hz": float(round(referencia, 1)), "minimo": float(minimo), "maximo": float(maximo),
+                "fuente": "AI1", "porcentaje": porcentaje}
 
     def _referencia(self, hz: Decimal | None) -> dict:
         if not self.habilitada:
@@ -308,7 +352,7 @@ class Telemetria:
         estado = self._leer_una_vez(ESTADO_LOGICO)
         seleccion = 222 if estado & REMOTO else 221
         if self._leer_una_vez(seleccion) != 9:
-            raise HTTPException(409, f"Para usar el potenciómetro, configurá P{seleccion:04d} = 9 (Serie/USB).")
+            raise HTTPException(409, f"Seleccioná Serie/USB (9) en P{seleccion:04d}, o AI1 (1) si configuraste el DAC.")
         nominal = self._leer_una_vez(403)
         if not 0 < nominal <= 500:
             raise HTTPException(409, "La frecuencia nominal del motor en P0403 no es válida.")
@@ -330,7 +374,7 @@ class Telemetria:
             leido = self._leer_una_vez(REFERENCIA_SERIE)
         firmado = leido if leido < 32768 else leido - 65536
         return {"hz": round(firmado * nominal / ESCALA_REFERENCIA, 1),
-                "minimo": float(minimo), "maximo": float(maximo)}
+                "minimo": float(minimo), "maximo": float(maximo), "fuente": "P0683"}
 
     def muestra(self) -> dict:
         with self.operaciones:

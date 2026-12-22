@@ -1,10 +1,12 @@
+from decimal import Decimal
+
 import pytest
 from fastapi import HTTPException
 from pydantic import ValidationError
 
 from app.arduino import ArduinoReles, MandoArduino
 from app.config import Settings
-from app.telemetria import EntradaDigital, Orden
+from app.telemetria import AjusteReferencia, EntradaDigital, Orden
 from app.variador import SinComunicacion
 from tests.test_telemetria import preparar_modbus
 
@@ -18,10 +20,17 @@ class MegaFalso:
         self.cerrado = False
         self.seguir_reles = True
         self.perder_respuesta = False
+        self.seguir_dac = True
 
     def write(self, dato):
         orden = dato.decode().split()
         self.ordenes.append(orden)
+        if orden[0] == "DAC":
+            codigo = int(orden[1])
+            if self.seguir_dac:
+                self.puerto.regs[18] = round(codigo * 1000 / 4096)
+            self.respuesta = f"DAC {codigo}\n".encode()
+            return
         if orden[0] == "OFF":
             self.mascara = 0
         elif orden[0] == "SET":
@@ -98,3 +107,35 @@ def test_perdida_del_arduino_bloquea_rearranque_y_corta_latido():
 def test_puertos_del_arduino_y_del_variador_deben_ser_distintos():
     with pytest.raises(ValidationError, match="COM distintos"):
         Settings(puerto_serie="COM7", puerto_arduino="com7")
+
+def preparar_dac():
+    servicio, puerto, mega = banco_arduino()
+    servicio.dac_fondo_escala_mv = 5000
+    puerto.regs.update({18: 0, 133: 30, 134: 500, 221: 1, 231: 0, 232: 2000,
+                        233: 0, 234: 0, 235: 0, 403: 50, 683: 0})
+    servicio.consultar_di()
+    return servicio, puerto, mega
+
+
+def test_potenciometro_ai1_y_serie_con_el_mismo_arduino():
+    servicio, puerto, mega = preparar_dac()
+    ajuste = AjusteReferencia(hz=Decimal("25.0"))
+    resultado = servicio.referencia(ajuste)
+    assert resultado["fuente"] == "AI1"
+    assert resultado["hz"] == 25
+    assert mega.ordenes[-1] == ["DAC", "2048"]
+    assert puerto.regs[683] == 0
+    puerto.regs[221] = 9
+    ordenes = list(mega.ordenes)
+    assert servicio.referencia(ajuste)["fuente"] == "P0683"
+    assert puerto.regs[683] == 4096
+    assert mega.ordenes == ordenes
+
+
+def test_dac_sin_confirmacion_de_ai1_desactiva_el_mando():
+    servicio, _, mega = preparar_dac()
+    mega.seguir_dac = False
+    with pytest.raises(SinComunicacion, match="AI1 no confirmó"):
+        servicio.referencia(AjusteReferencia(hz=Decimal(25)))
+    assert mega.ordenes[-1] == ["OFF"]
+    assert mega.cerrado

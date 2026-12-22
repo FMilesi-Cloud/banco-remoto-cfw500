@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     funciones_di_virtuales: tuple[Literal[0, 8, 13], Literal[0, 8, 13], Literal[0, 8, 13]] = (13, 8, 13)
 
     puerto_arduino: str = ""
+    # Tensión de fondo de escala nominal medida en la alimentación del MCP4725.
+    dac_fondo_escala_mv: int | None = Field(None, ge=2500, le=5500)
 
     @model_validator(mode="after")
     def separar_puertos(self):
